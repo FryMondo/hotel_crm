@@ -42,13 +42,14 @@ function createApp({
   const getDb = () => pool || getPool();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(securityHeaders);
 
-  app.get('/health/live', (_req, res) => {
+  app.get(['/health/live', '/api/health/live'], (_req, res) => {
     res.status(200).json({ status: 'ok' });
   });
 
-  app.get('/health/ready', async (_req, res) => {
+  app.get(['/health/ready', '/api/health/ready'], async (_req, res) => {
     try {
       if (pool) {
         await pool.query('SELECT 1');

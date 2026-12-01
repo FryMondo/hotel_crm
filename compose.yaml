@@ -1,0 +1,120 @@
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-hotel_crm_root_dev_pw}
+      MYSQL_DATABASE: ${DB_NAME:-hotel_crm}
+      DB_NAME: ${DB_NAME:-hotel_crm}
+      DB_USER: ${DB_USER:-hotel_crm_app}
+      DB_PASSWORD: ${DB_PASSWORD:-hotel_crm_demo_pass}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/init-app-user.sh:/docker-entrypoint-initdb.d/02-app-user.sh:ro
+    networks:
+      - db_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "MYSQL_PWD=\"$$DB_PASSWORD\" mysqladmin ping -h 127.0.0.1 -P 3306 -u \"$$DB_USER\" --silent && MYSQL_PWD=\"$$DB_PASSWORD\" mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u \"$$DB_USER\" -D \"$$DB_NAME\" -e 'SELECT 1 FROM rooms LIMIT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 25s
+
+  seed:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: hotel-crm-backend:local
+    command: ["node", "src/db/seed-demo.js"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+    networks:
+      - db_net
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-hotel_crm}
+      DB_USER: ${DB_USER:-hotel_crm_app}
+      DB_PASSWORD: ${DB_PASSWORD:-hotel_crm_demo_pass}
+      HOTEL_TIME_ZONE: ${HOTEL_TIME_ZONE:-Europe/Kyiv}
+      ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: hotel-crm-backend:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+      seed:
+        condition: service_completed_successfully
+        restart: true
+    networks:
+      - db_net
+      - app_net
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "3000"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-hotel_crm}
+      DB_USER: ${DB_USER:-hotel_crm_app}
+      DB_PASSWORD: ${DB_PASSWORD:-hotel_crm_demo_pass}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-hotel_crm_sid}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      HOTEL_TIME_ZONE: ${HOTEL_TIME_ZONE:-Europe/Kyiv}
+      DEMO_MODE: ${DEMO_MODE:-true}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: hotel-crm-frontend:local
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+    networks:
+      - app_net
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+networks:
+  db_net:
+    internal: true
+  app_net: {}
+
+volumes:
+  mysql_data: {}
