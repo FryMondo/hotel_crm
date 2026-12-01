@@ -1,185 +1,244 @@
 <template>
-  <div class="navbar">
-    <button><strong>Hotel</strong></button>
-    <div class="navigation-wrapper">
-      <button class="navigation-btn" @click="scrollToWelcome">
-        <strong>Навігація</strong>
-      </button>
-      <div class="navigation-menu">
-        <button @click="scrollToWelcome"><strong>Вітання</strong></button>
-        <hr />
-        <button @click="scrollToInformation">
-          <strong>Інформація про готель</strong>
-        </button>
-        <hr />
-        <button @click="scrollToRoomInformation">
-          <strong>Інформація про кімнати</strong>
-        </button>
-        <hr />
-        <button @click="scrollToLocation"><strong>Розташування</strong></button>
+  <main id="main-content" tabindex="-1">
+    <section class="hero-stage" aria-labelledby="hero-title">
+      <div class="container hero-inner">
+        <template v-if="isAuthenticated">
+          <h1 id="hero-title" class="hero-title">
+            Вітаємо, {{ user.username }}
+          </h1>
+          <p class="hero-lead">
+            Ваш акаунт активний (роль: {{ roleLabel }}). Оберіть дати заїзду та
+            вільний номер для нового бронювання.
+          </p>
+          <div class="hero-actions">
+            <router-link to="/reservation" class="btn hero-cta">
+              Забронювати номер
+            </router-link>
+          </div>
+        </template>
+        <template v-else>
+          <h1 id="hero-title" class="hero-title">
+            Готель «Україна» у центрі Києва
+          </h1>
+          <p class="hero-lead">
+            Комфортне розміщення на Майдані Незалежності з перевіреною
+            доступністю номерів та прозорими умовами бронювання.
+          </p>
+          <div class="hero-actions">
+            <router-link to="/rooms" class="btn hero-cta">
+              Переглянути номери
+            </router-link>
+          </div>
+        </template>
       </div>
-    </div>
-    <button @click="$router.push('/FAQ')"><strong>FAQ</strong></button>
-    <button @click="$router.push('/reservation')">
-      <strong>Бронювання</strong>
-    </button>
-    <button @click="$router.push('/rooms')"><strong>Кімнати</strong></button>
-    <div class="navigation-wrapper">
-      <button class="navigation-btn">
-        <strong>{{ showUsername() }}</strong>
-      </button>
-      <div class="navigation-menu">
-        <button @click="$router.push('/reserved')">
-          <strong>Заброньовані номери</strong>
-        </button>
-        <hr />
-        <button @click="$router.push('/additional')">
-          <strong>Додати інформацію</strong>
-        </button>
-        <hr />
-        <div class="secret" v-if="isAdmin">
-          <button @click="$router.push('/allUsers')">
-            <strong>Всі користувачі</strong>
-          </button>
-          <hr />
-        </div>
-        <button @click="$router.push('/login')"><strong>Вийти</strong></button>
-      </div>
-    </div>
-  </div>
-  <div class="welcome-text" id="welcome">
-    <p>
-      <strong
-        >Вітаємо вас, {{ showUsername() }}, на сторінці нашого готелю!</strong
+    </section>
+
+    <div class="container home-sections">
+      <section
+        id="information"
+        class="home-section"
+        aria-labelledby="hotel-info-heading"
       >
-    </p>
-  </div>
-  <hr class="welcome-line" />
-  <div class="hotel_info" id="information">
-    <div class="info-title">
-      <p><strong>Інформація про готель</strong></p>
-    </div>
-    <div class="info-content">
-      <div class="image-container">
-        <transition name="fade" mode="out-in">
-          <img
-            :key="currentImageHotel"
-            :src="currentImageHotel"
-            :alt="altTextHotel"
-            class="hotel-image"
-          />
-        </transition>
-      </div>
-      <div class="text-container">
-        <p>
-          Чотирьохзірковий Готель Україна розташований у серці Києва – на
-          Майдані Незалежності. Це унікальне місце, де перетинаються культурне,
-          політичне та розважальне життя української столиці. Неподалік
-          розташовані найвідоміші київські театри, Секретаріат Президента
-          України, Верховна Рада, Кабінет Міністрів, Національний банк, мерія,
-          головпоштамт, нічні клуби та великі торговельні центри.
+        <h2 id="hotel-info-heading" class="section-heading">Про готель</h2>
+        <div class="editorial-split">
+          <div class="media-frame">
+            <img
+              :src="currentImageHotel"
+              :alt="altTextHotel"
+              class="hotel-image"
+            />
+            <div class="media-controls">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                aria-label="Попереднє фото готелю"
+                @click="prevImage"
+              >
+                Назад
+              </button>
+              <span class="media-counter tabular-nums">
+                {{ currentImageIndex + 1 }} / {{ imagesHotel.length }}
+              </span>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                aria-label="Наступне фото готелю"
+                @click="nextImage"
+              >
+                Далі
+              </button>
+            </div>
+          </div>
+          <div class="editorial-copy">
+            <p>
+              Чотирьохзірковий готель «Україна» розташований у серці Києва на
+              Майдані Незалежності. Це зручна точка для ділових поїздок і
+              подорожей столицею.
+            </p>
+            <p>
+              Поруч знаходяться провідні київські театри, урядовий квартал,
+              ділові центри, зручні транспортні розв’язки та міські парки.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="room-information"
+        class="home-section"
+        aria-labelledby="room-info-heading"
+      >
+        <h2 id="room-info-heading" class="section-heading">
+          Безпека та комфорт номерів
+        </h2>
+        <div class="editorial-split editorial-split-reverse">
+          <div class="editorial-copy">
+            <ul class="feature-list">
+              <li>
+                Обладнане укриття в будівлі готелю з безкоштовним Wi-Fi,
+                санвузлом, душем, TV та окремим виходом на вулицю.
+              </li>
+              <li>
+                Система оперативного оповіщення про повітряну тривогу та інші
+                позаштатні ситуації.
+              </li>
+              <li>
+                Персонал, що пройшов інструктаж щодо дій у разі надзвичайних
+                подій.
+              </li>
+              <li>
+                Усі номери оснащено датчиками диму та системою пожежогасіння.
+              </li>
+              <li>Цілодобова охорона та відеоспостереження території.</li>
+            </ul>
+          </div>
+          <div class="media-frame">
+            <img
+              :src="currentImageRoom"
+              :alt="altTextRoom"
+              class="hotel-image"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="location"
+        class="home-section"
+        aria-labelledby="location-heading"
+      >
+        <h2 id="location-heading" class="section-heading">Розташування</h2>
+        <p class="location-address">
+          Адреса готелю: <strong>м. Київ, вул. Інститутська, 4</strong>
         </p>
-      </div>
+        <div class="map-frame">
+          <iframe
+            title="Карта розташування готелю «Україна» у Києві"
+            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2540.599071102534!2d30.524697976557064!3d50.44856817159185!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40d4ce53dbbdc391%3A0x71aa7c1dce2058dc!2z0JPQvtGC0LXQu9GMINCj0LrRgNCw0ZfQvdCw!5e0!3m2!1suk!2sua!4v1700596919974!5m2!1suk!2sua"
+            loading="lazy"
+            allowfullscreen
+          ></iframe>
+        </div>
+      </section>
     </div>
-  </div>
-  <hr class="info-line" />
-  <div class="hotel_info" id="room-information">
-    <div class="info-title">
-      <p><strong>Інформація про кімнати</strong></p>
-    </div>
-    <div class="info-content">
-      <div class="text-container">
-        <ul>
-          <li>
-            В готелі «Україна» є обладнане бомбосховище з безкоштовним Wi-Fi,
-            туалетом, душем, TV, та окремим виходом на вулицю.
-          </li>
-          <li>Система оповіщення про повітряну тривогу або іншу небезпеку.</li>
-          <li>
-            Проінструктований персонал щодо дій у разі екстреної ситуації.
-          </li>
-          <li>Усі номери оснащені датчиками диму та системою пожежогасіння.</li>
-          <li>Цілодобова охорона та відеоспостереження.</li>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <h2 class="footer-heading">Контакти</h2>
+        <ul class="footer-list">
+          <li><a href="tel:+380123456789">+38(012) 345-67-89</a></li>
+          <li><a href="tel:+380987654321">+38(098) 765-43-21</a></li>
         </ul>
       </div>
-      <div class="image-container">
-        <transition name="fade" mode="out-in">
-          <img
-            :key="currentImageRoom"
-            :src="currentImageRoom"
-            :alt="altTextRoom"
-            class="hotel-image"
-          />
-        </transition>
+      <div>
+        <h2 class="footer-heading">Соціальні мережі</h2>
+        <ul class="social-list">
+          <li>
+            <a
+              href="https://www.instagram.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram"
+            >
+              <img
+                src="/pictures/social/instagram.png"
+                alt="Instagram"
+                width="28"
+                height="28"
+              />
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://t.me/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Telegram"
+            >
+              <img
+                src="/pictures/social/telegram.png"
+                alt="Telegram"
+                width="28"
+                height="28"
+              />
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://www.facebook.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Facebook"
+            >
+              <img
+                src="/pictures/social/facebook.png"
+                alt="Facebook"
+                width="28"
+                height="28"
+              />
+            </a>
+          </li>
+        </ul>
       </div>
     </div>
-  </div>
-  <hr class="info-line" />
-  <div class="placement" id="location">
-    <div class="info-title">
-      <p><strong>Де розташований готель?</strong></p>
-    </div>
-    <div class="address">
-      <p>
-        Готель знаходиться за такою адресою:
-        <strong>м. Київ, вул. Інститутська, 4</strong>
-      </p>
-    </div>
-    <div class="map">
-      <iframe
-        src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2540.599071102534!2d30.524697976557064!3d50.44856817159185!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40d4ce53dbbdc391%3A0x71aa7c1dce2058dc!2z0JPQvtGC0LXQu9GMINCj0LrRgNCw0ZfQvdCw!5e0!3m2!1suk!2sua!4v1700596919974!5m2!1suk!2sua"
-        allowfullscreen
-      ></iframe>
-    </div>
-  </div>
-  <div class="footer">
-    <div class="contacts">
-      <p><strong>Контакти</strong></p>
-      <p><a href="tel:+380123456789">+38(012) 345-67-89</a></p>
-      <p><a href="tel:+380987654321">+38(098) 765-43-21</a></p>
-    </div>
-    <div class="groups">
-      <p><strong>Соц. мережі</strong></p>
-      <p>
-        <a href="https://www.instagram.com/" target="_blank">
-          <img src="../../public/pictures/social/instagram.png" alt="instagram"
-        /></a>
-      </p>
-      <p>
-        <a href="https://t.me/" target="_blank">
-          <img src="../../public/pictures/social/telegram.png" alt="telegram"
-        /></a>
-      </p>
-      <p>
-        <a href="https://www.facebook.com/" target="_blank">
-          <img src="../../public/pictures/social/facebook.png" alt="facebook"
-        /></a>
-      </p>
-    </div>
-  </div>
+  </footer>
 </template>
 
 <script>
+import { useSession } from '@/composables/useSession';
+
 export default {
+  name: 'HomePage',
+  setup() {
+    const { user, isAuthenticated, isAdmin } = useSession();
+    return {
+      user,
+      isAuthenticated,
+      isAdmin,
+    };
+  },
   data() {
     return {
       imagesHotel: [
-        './pictures/hotel_info/main_hotel1.jpeg',
-        './pictures/hotel_info/main_hotel2.jpeg',
-        './pictures/hotel_info/main_hotel3.jpeg',
+        '/pictures/hotel_info/main_hotel1.jpeg',
+        '/pictures/hotel_info/main_hotel2.jpeg',
+        '/pictures/hotel_info/main_hotel3.jpeg',
       ],
       imagesRoom: [
-        './pictures/room_info/main_room1.jpg',
-        './pictures/room_info/main_room2.jpg',
-        './pictures/room_info/main_room3.jpg',
+        '/pictures/room_info/main_room1.jpg',
+        '/pictures/room_info/main_room2.jpg',
+        '/pictures/room_info/main_room3.jpg',
       ],
       currentImageIndex: 0,
       intervalId: null,
-      isAdmin: false,
-      role: '',
     };
   },
   computed: {
+    roleLabel() {
+      return this.isAdmin ? 'Адміністратор' : 'Гість';
+    },
     currentImageHotel() {
       return this.imagesHotel[this.currentImageIndex];
     },
@@ -187,65 +246,41 @@ export default {
       return this.imagesRoom[this.currentImageIndex];
     },
     altTextHotel() {
-      return `Hotel Image ${this.currentImageIndex + 1}`;
+      return `Інтер’єр та фасад готелю «Україна», фото ${this.currentImageIndex + 1}`;
     },
     altTextRoom() {
-      return `Room Image ${this.currentImageIndex + 1}`;
+      return `Готельний номер, фото ${this.currentImageIndex + 1}`;
     },
   },
   mounted() {
-    this.startImageRotation();
-    this.fetchUserRole();
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReduced) {
+      this.startImageRotation();
+    }
   },
   beforeUnmount() {
     this.stopImageRotation();
   },
   methods: {
-    async fetchUserRole() {
-      const username = localStorage.getItem('username');
-      try {
-        const response = await fetch(
-          `http://localhost:3000/getUserRole?username=${username}`
-        );
-        if (response.ok) {
-          const data = await response.json();
-          this.role = data[0].role;
-          this.isAdmin = this.role === 'ADMIN';
-        } else {
-          console.error('Server response not OK');
-        }
-      } catch (error) {
-        console.error('Error fetching data:', error);
-      }
-    },
-    scrollToWelcome() {
-      const welcomeSection = document.getElementById('welcome');
-      welcomeSection.scrollIntoView({ behavior: 'smooth' });
-    },
-    scrollToInformation() {
-      const informationSection = document.getElementById('information');
-      informationSection.scrollIntoView({ behavior: 'smooth' });
-    },
-    scrollToRoomInformation() {
-      const informationSection = document.getElementById('room-information');
-      informationSection.scrollIntoView({ behavior: 'smooth' });
-    },
-    scrollToLocation() {
-      const locationSection = document.getElementById('location');
-      locationSection.scrollIntoView({ behavior: 'smooth' });
-    },
-    showUsername() {
-      return localStorage.getItem('username');
-    },
     startImageRotation() {
-      this.intervalId = setInterval(this.rotateImage, 5000);
+      this.intervalId = setInterval(this.nextImage, 5000);
     },
     stopImageRotation() {
-      clearInterval(this.intervalId);
+      if (this.intervalId) {
+        clearInterval(this.intervalId);
+        this.intervalId = null;
+      }
     },
-    rotateImage() {
+    nextImage() {
       this.currentImageIndex =
         (this.currentImageIndex + 1) % this.imagesHotel.length;
+    },
+    prevImage() {
+      this.currentImageIndex =
+        (this.currentImageIndex - 1 + this.imagesHotel.length) %
+        this.imagesHotel.length;
     },
   },
 };

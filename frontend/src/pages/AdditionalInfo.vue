@@ -1,164 +1,241 @@
 <template>
-  <body>
-    <div class="form-box">
-      <form @submit.prevent>
-        <h2>Додаткова інформація</h2>
-        <div class="input-box">
-          <input
-            v-model="phone"
-            v-imask="'+{38}(\\000) 000-00-00'"
-            type="text"
-            @input="clearError('phone')"
-            placeholder="+38(0__) ___-__-__"
-          />
-          <label>Номер телефону:</label>
-          <div class="error-message" id="phone-error">{{ errors.phone }}</div>
+  <main id="main-content" tabindex="-1" class="page">
+    <div class="container">
+      <div class="card profile-card stack">
+        <div>
+          <h1 class="page-title">Профіль гостя</h1>
+          <p class="page-subtitle">
+            Контактні дані для оформлення бронювання та зв’язку з рецепцією.
+          </p>
         </div>
-        <div class="input-box">
-          <input v-model="surname" @input="clearError('surname')" type="text" />
-          <label>Прізвище:</label>
-          <div class="error-message" id="surname-error">
-            {{ errors.surname }}
+
+        <div
+          v-if="statusMessage"
+          class="banner banner-success"
+          role="status"
+          aria-live="polite"
+        >
+          <p>{{ statusMessage }}</p>
+        </div>
+
+        <div v-if="formError" class="banner banner-error" role="alert">
+          <p>{{ formError }}</p>
+        </div>
+
+        <div v-if="isLoading" class="banner banner-info" role="status">
+          <p>Завантаження профілю...</p>
+        </div>
+
+        <form v-else class="form-grid" novalidate @submit.prevent="saveProfile">
+          <div class="field">
+            <label for="profile-first-name" class="field-label">Ім’я</label>
+            <input
+              id="profile-first-name"
+              ref="firstNameInput"
+              v-model="firstName"
+              type="text"
+              name="firstName"
+              autocomplete="given-name"
+              maxlength="100"
+              required
+              class="input"
+              :aria-invalid="errors.firstName ? 'true' : 'false'"
+              :aria-describedby="
+                errors.firstName ? 'profile-first-name-error' : undefined
+              "
+              @input="clearError('firstName')"
+            />
+            <p
+              v-if="errors.firstName"
+              id="profile-first-name-error"
+              class="field-error"
+            >
+              {{ errors.firstName }}
+            </p>
           </div>
-        </div>
-        <div class="input-box">
-          <input
-            v-model="firstName"
-            @input="clearError('firstName')"
-            type="text"
-          />
-          <label>Ім'я:</label>
-          <div class="error-message" id="first-name-error">
-            {{ errors.firstName }}
+
+          <div class="field">
+            <label for="profile-surname" class="field-label">Прізвище</label>
+            <input
+              id="profile-surname"
+              ref="surnameInput"
+              v-model="surname"
+              type="text"
+              name="surname"
+              autocomplete="family-name"
+              maxlength="100"
+              required
+              class="input"
+              :aria-invalid="errors.surname ? 'true' : 'false'"
+              :aria-describedby="
+                errors.surname ? 'profile-surname-error' : undefined
+              "
+              @input="clearError('surname')"
+            />
+            <p
+              v-if="errors.surname"
+              id="profile-surname-error"
+              class="field-error"
+            >
+              {{ errors.surname }}
+            </p>
           </div>
-        </div>
-        <button v-if="hasUserInfo" type="submit" @click="updateInfo">
-          Оновити інформацію
-        </button>
-        <button v-else type="submit" @click="addInfo">Додати інформацію</button>
-        <button @click="$router.push('/')">
-          Повернутися на головну сторінку
-        </button>
-      </form>
+
+          <div class="field">
+            <label for="profile-phone" class="field-label">
+              Номер телефону
+            </label>
+            <input
+              id="profile-phone"
+              ref="phoneInput"
+              v-model="phone"
+              type="tel"
+              name="phone"
+              autocomplete="tel"
+              maxlength="32"
+              placeholder="+38(050) 000-01-01"
+              required
+              class="input"
+              :aria-invalid="errors.phone ? 'true' : 'false'"
+              :aria-describedby="phoneDescribedBy"
+              @input="clearError('phone')"
+            />
+            <p id="profile-phone-hint" class="field-hint">
+              Від 5 до 32 символів: цифри, «+», дужки, пробіли або дефіс.
+            </p>
+            <p v-if="errors.phone" id="profile-phone-error" class="field-error">
+              {{ errors.phone }}
+            </p>
+          </div>
+
+          <div class="actions-row">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              :disabled="isSubmitting"
+            >
+              {{
+                isSubmitting
+                  ? 'Збереження...'
+                  : hasProfile
+                    ? 'Оновити профіль'
+                    : 'Зберегти профіль'
+              }}
+            </button>
+            <router-link to="/" class="btn btn-secondary">
+              На головну
+            </router-link>
+          </div>
+        </form>
+      </div>
     </div>
-  </body>
+  </main>
 </template>
 
 <script>
-import { IMaskDirective } from 'vue-imask';
+import { api, getErrorMessage } from '@/api/client';
 import {
-  validateSurname,
   validateFirstName,
   validatePhone,
+  validateSurname,
 } from '@/pages/validation/allValidation';
 
 export default {
+  name: 'AdditionalInfo',
   data() {
     return {
-      phone: '',
-      surname: '',
       firstName: '',
+      surname: '',
+      phone: '',
       errors: {},
-      hasUserInfo: false,
+      formError: '',
+      statusMessage: '',
+      hasProfile: false,
+      isLoading: false,
+      isSubmitting: false,
     };
   },
-  methods: {
-    clearError(errorID) {
-      delete this.errors[errorID];
-    },
-    async addInfo() {
-      const username = localStorage.getItem('username');
-      if (
-        !username ||
-        !this.validatePhone() ||
-        !this.validateSurname() ||
-        !this.validateFirstName()
-      ) {
-        return;
-      }
-      const response = await fetch('http://localhost:3000/addInfo', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          username: username,
-          firstName: this.firstName,
-          surname: this.surname,
-          phone: this.phone,
-        }),
-      });
-      this.firstName = '';
-      this.surname = '';
-      this.phone = '';
-      if (response.ok) {
-        console.log('User info updated successfully');
-      } else {
-        console.error('Failed to update user info');
-      }
-    },
-    async checkUserInfo() {
-      const username = localStorage.getItem('username');
-      try {
-        const response = await fetch(
-          `http://localhost:3000/checkUserInfo?username=${username}`
-        );
-        if (response.ok) {
-          const result = await response.json();
-          this.hasUserInfo = result.hasUserInfo;
-        } else {
-          console.error('Server response not OK');
-        }
-      } catch (error) {
-        console.error('Error fetching data:', error);
-      }
-    },
-    async updateInfo() {
-      const username = localStorage.getItem('username');
-      if (
-        !username ||
-        !this.validatePhone() ||
-        !this.validateSurname() ||
-        !this.validateFirstName()
-      ) {
-        return;
-      }
-      const response = await fetch('http://localhost:3000/updateUserInfo', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          username: username,
-          firstName: this.firstName,
-          surname: this.surname,
-          phone: this.phone,
-        }),
-      });
-      this.firstName = '';
-      this.surname = '';
-      this.phone = '';
-      if (response.ok) {
-        console.log('User info updated successfully');
-      } else {
-        console.error('Failed to update user info');
-      }
-    },
-    validateSurname() {
-      return validateSurname(this.surname, this.errors);
-    },
-    validateFirstName() {
-      return validateFirstName(this.firstName, this.errors);
-    },
-    validatePhone() {
-      return validatePhone(this.phone, this.errors);
+  computed: {
+    phoneDescribedBy() {
+      return this.errors.phone
+        ? 'profile-phone-hint profile-phone-error'
+        : 'profile-phone-hint';
     },
   },
   mounted() {
-    this.checkUserInfo();
+    this.loadProfile();
   },
-  directives: {
-    imask: IMaskDirective,
+  methods: {
+    clearError(field) {
+      delete this.errors[field];
+      this.formError = '';
+      this.statusMessage = '';
+    },
+    async loadProfile() {
+      this.isLoading = true;
+      this.formError = '';
+      try {
+        const data = await api.get('/me/profile');
+        const profile = data?.profile || {};
+        this.firstName = profile.firstName || '';
+        this.surname = profile.surname || '';
+        this.phone = profile.phone || '';
+        this.hasProfile = Boolean(
+          profile.firstName || profile.surname || profile.phone
+        );
+      } catch (error) {
+        this.formError = getErrorMessage(
+          error,
+          'Не вдалося завантажити дані профілю.'
+        );
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async saveProfile() {
+      if (this.isSubmitting) {
+        return;
+      }
+
+      this.formError = '';
+      this.statusMessage = '';
+
+      const firstOk = validateFirstName(this.firstName, this.errors);
+      const surnameOk = validateSurname(this.surname, this.errors);
+      const phoneOk = validatePhone(this.phone, this.errors);
+
+      if (!firstOk || !surnameOk || !phoneOk) {
+        if (!firstOk) {
+          this.$refs.firstNameInput?.focus();
+        } else if (!surnameOk) {
+          this.$refs.surnameInput?.focus();
+        } else {
+          this.$refs.phoneInput?.focus();
+        }
+        return;
+      }
+
+      this.isSubmitting = true;
+      try {
+        const data = await api.put('/me/profile', {
+          firstName: this.firstName.trim(),
+          surname: this.surname.trim(),
+          phone: this.phone.trim(),
+        });
+        const saved = data?.profile;
+        if (saved) {
+          this.firstName = saved.firstName || '';
+          this.surname = saved.surname || '';
+          this.phone = saved.phone || '';
+        }
+        this.hasProfile = true;
+        this.statusMessage = 'Контактні дані профілю успішно збережено.';
+      } catch (error) {
+        this.formError = getErrorMessage(error, 'Не вдалося зберегти профіль.');
+      } finally {
+        this.isSubmitting = false;
+      }
+    },
   },
 };
 </script>

@@ -1,42 +1,104 @@
 <template>
-  <ul class="accordion">
-    <li>
-      <input type="radio" name="accordion" id="first" checked />
-      <label for="first">Які способи оплати доступні на сайті?</label>
-      <div class="content">
-        <p>
-          Ми приймаємо оплату через кредитні картки, PayPal та банківський
-          переказ. Виберіть найзручніший для вас спосіб оплати проживання в
-          номері.
-        </p>
+  <main id="main-content" tabindex="-1" class="page">
+    <div class="container faq-container stack">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Часті запитання</h1>
+          <p class="page-subtitle">
+            Правила бронювання, перевірка доступності номерів та особливості
+            демонстраційного середовища.
+          </p>
+        </div>
+        <router-link to="/reservation" class="btn btn-primary btn-sm">
+          Перейти до бронювання
+        </router-link>
       </div>
-    </li>
-    <li>
-      <input type="radio" name="accordion" id="second" />
-      <label for="second">Як зв'язатися з нашою службою підтримки?</label>
-      <div class="content">
-        <p>
-          Для того щоб зв'язатися з нашою службою підтримки, ви можете перейти
-          на сторінку Контакти, де будуть контакти служби підтримки.
-        </p>
+
+      <div class="faq-list">
+        <article
+          v-for="(item, index) in items"
+          :key="item.id"
+          class="faq-item card"
+        >
+          <h2 class="faq-heading">
+            <button
+              :id="`faq-trigger-${index}`"
+              type="button"
+              class="faq-trigger"
+              :aria-expanded="String(openIndex === index)"
+              :aria-controls="`faq-panel-${index}`"
+              @click="toggleItem(index)"
+            >
+              <span>{{ item.question }}</span>
+              <span class="faq-icon" aria-hidden="true">
+                {{ openIndex === index ? '−' : '+' }}
+              </span>
+            </button>
+          </h2>
+          <div
+            :id="`faq-panel-${index}`"
+            role="region"
+            :aria-labelledby="`faq-trigger-${index}`"
+            :hidden="openIndex !== index"
+            class="faq-panel"
+          >
+            <p>{{ item.answer }}</p>
+          </div>
+        </article>
       </div>
-    </li>
-    <li>
-      <input type="radio" name="accordion" id="third" />
-      <label for="third"
-        >Де можна отримати інформацію про номера та ціни на них?</label
-      >
-      <div class="content">
-        <p>
-          Щоб дізнатися які номери доступні та ціну на них, ви можете перейти на
-          сторінку Номера та подивитися які є номери та ціни на них.
-        </p>
-      </div>
-    </li>
-    <div class="home-link">
-      <button @click="$router.push('/')">На головну сторінку</button>
     </div>
-  </ul>
+  </main>
 </template>
+
+<script>
+export default {
+  name: 'FAQ',
+  data() {
+    return {
+      openIndex: 0,
+      items: [
+        {
+          id: 'stay-dates',
+          question: 'Як рахуються дати заїзду та виїзду при бронюванні?',
+          answer:
+            'Бронювання працює за готельними ночами за напіввідкритим інтервалом [дата заїзду, дата виїзду). Мінімальна тривалість проживання становить 1 ніч. Усі перевірки дат виконуються відносно поточного дня у часовому поясі Києва (Europe/Kyiv).',
+        },
+        {
+          id: 'availability-conflicts',
+          question:
+            'Як перевіряється доступність номерів і що відбувається при конфлікті дат?',
+          answer:
+            'Після вибору дат заїзду та виїзду система автоматично завантажує лише вільні на цей період номери. Якщо інший гість встиг забронювати номер на ті самі дати раніше, сервер поверне повідомлення про конфлікт (409), а ваші введені дані залишаться у формі.',
+        },
+        {
+          id: 'manage-booking',
+          question:
+            'Чи можна змінити дати або кількість гостей після бронювання?',
+          answer:
+            'Так. На сторінці «Мої бронювання» ви можете обрати конкретний запис, змінити дати проживання або кількість гостей у межах місткості номера та зберегти зміни.',
+        },
+        {
+          id: 'rooms-and-pricing',
+          question:
+            'Де переглянути доступні категорії номерів, площу та вартість?',
+          answer:
+            'На сторінці «Номери» відображається повний каталог номерів із площею в м², кількістю кімнат, максимальною кількістю гостей, описом та вартістю за одну ніч. Онлайн-еквайринг у демо-версії не підключено.',
+        },
+        {
+          id: 'demo-mode',
+          question: 'Які обмеження діють у демонстраційному режимі?',
+          answer:
+            'Коли на сервері активовано DEMO_MODE, гості можуть переглядати номери, створювати й редагувати власні бронювання та оновлювати свій профіль. Адміністративні операції зміни ролей і масового видалення користувачів чи номерів у цьому режимі обмежені.',
+        },
+      ],
+    };
+  },
+  methods: {
+    toggleItem(index) {
+      this.openIndex = this.openIndex === index ? -1 : index;
+    },
+  },
+};
+</script>
 
 <style scoped src="./styles/FAQStyle.css"></style>

@@ -1,11 +1,18 @@
 <template>
-  <div class="app">
-    <router-view></router-view>
+  <div class="app-shell">
+    <a href="#main-content" class="skip-link">Перейти до основного вмісту</a>
+    <AppHeader />
+    <router-view />
   </div>
 </template>
 
 <script>
-export default {};
-</script>
+import AppHeader from '@/components/AppHeader.vue';
 
-<style></style>
+export default {
+  name: 'App',
+  components: {
+    AppHeader,
+  },
+};
+</script>
