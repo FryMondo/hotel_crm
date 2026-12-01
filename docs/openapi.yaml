@@ -1,0 +1,1427 @@
+openapi: 3.1.0
+info:
+  title: Hotel CRM API
+  version: 0.1.0
+  summary: Session-authenticated REST API for room catalog, booking concurrency control, guest profiles, and admin operations.
+  description: |
+    Backend REST API for the Hotel CRM application.
+    Authentication uses server-side sessions stored as SHA-256 hashes in MySQL and delivered via `HttpOnly`, `SameSite=Lax` cookies.
+    All stay dates use half-open `[startDate, endDate)` semantics in `YYYY-MM-DD` format validated against `HOTEL_TIME_ZONE` (`Europe/Kyiv` by default).
+  license:
+    name: ISC
+    identifier: ISC
+servers:
+  - url: http://localhost:8080
+    description: Docker Compose Nginx reverse proxy (recommended)
+  - url: http://localhost:3000
+    description: Direct Express backend server (local development)
+
+tags:
+  - name: Health
+    description: Liveness and MySQL readiness probes
+  - name: Auth
+    description: Cookie-based registration, login, session inspection, and logout
+  - name: Rooms
+    description: Room catalog, date-range availability search, and admin room management
+  - name: Reservations
+    description: Transactional room bookings with row-level conflict protection
+  - name: Profile
+    description: Authenticated guest contact profile
+  - name: Admin
+    description: Administrator-only user and batch management endpoints
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: getHealthLive
+      summary: Backend liveness probe
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthLiveResponse'
+              example:
+                status: ok
+
+  /api/health/live:
+    get:
+      tags: [Health]
+      operationId: getApiHealthLive
+      summary: Proxied liveness probe via /api prefix
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthLiveResponse'
+              example:
+                status: ok
+
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: getHealthReady
+      summary: Backend database readiness probe
+      security: []
+      responses:
+        '200':
+          description: MySQL connection pool responded to SELECT 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReadyResponse'
+              example:
+                status: ready
+        '503':
+          description: Database is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthNotReadyResponse'
+              example:
+                status: not_ready
+
+  /api/health/ready:
+    get:
+      tags: [Health]
+      operationId: getApiHealthReady
+      summary: Proxied database readiness probe via /api prefix
+      security: []
+      responses:
+        '200':
+          description: MySQL connection pool responded to SELECT 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReadyResponse'
+              example:
+                status: ready
+        '503':
+          description: Database is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthNotReadyResponse'
+              example:
+                status: not_ready
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Register a new BASE guest account and open a session cookie
+      security: []
+      description: |
+        Creates a new user with the `BASE` role, revokes any previous session token presented in cookies,
+        creates a new MySQL session, and sets the `HttpOnly` session cookie.
+        Rate limited (default: 10 requests per 15 minutes per IP).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              username: new_guest
+              email: new.guest@hotel-demo.example.test
+              password: StrongPassword123!
+      responses:
+        '201':
+          description: User registered and authenticated
+          headers:
+            Set-Cookie:
+              description: HttpOnly session cookie (`hotel_crm_sid`)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserResponse'
+              example:
+                user:
+                  username: new_guest
+                  email: new.guest@hotel-demo.example.test
+                  role: BASE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '409':
+          description: Username or email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: USER_ALREADY_EXISTS
+                  message: Username or email is already registered.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginUser
+      summary: Authenticate with email and password and issue a rotated session cookie
+      security: []
+      description: |
+        Verifies credentials using bcrypt and constant-time fallback hashing, revokes any prior session,
+        inserts a new SHA-256 hashed session token, and sets the `HttpOnly` cookie.
+        Rate limited (default: 20 requests per 15 minutes per IP).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: guest@hotel-demo.example.test
+              password: DemoGuest123!
+      responses:
+        '200':
+          description: Authenticated successfully
+          headers:
+            Set-Cookie:
+              description: HttpOnly session cookie (`hotel_crm_sid`)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserResponse'
+              example:
+                user:
+                  username: demo_guest
+                  email: guest@hotel-demo.example.test
+                  role: BASE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: Invalid email or password.
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: Get the currently authenticated user and live database role
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Active session user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserResponse'
+              example:
+                user:
+                  username: demo_guest
+                  email: guest@hotel-demo.example.test
+                  role: BASE
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutUser
+      summary: Revoke current server-side session and clear cookie
+      security: []
+      responses:
+        '204':
+          description: Session revoked (or no active session); cookie cleared
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/rooms:
+    get:
+      tags: [Rooms]
+      operationId: listRooms
+      summary: List all hotel rooms ordered by roomNumber ascending
+      security: []
+      responses:
+        '200':
+          description: Full room catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomsListResponse'
+              example:
+                rooms:
+                  - roomNumber: 101
+                    numberOfRooms: 1
+                    roomArea: 25
+                    description: Затишний одномісний номер із робочим місцем і видом у тихий внутрішній двір.
+                    placesInRoom: 1
+                    roomType: Стандарт
+                    roomCost: 1200
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags: [Rooms]
+      operationId: createRoom
+      summary: Create a new room (ADMIN only)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoomRequest'
+            example:
+              roomNumber: 501
+              numberOfRooms: 2
+              roomArea: 48
+              placesInRoom: 3
+              roomCost: 3600
+              roomType: Напівлюкс
+              description: Просторий двокімнатний номер із панорамним видом.
+      responses:
+        '201':
+          description: Room created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '409':
+          description: Room with this roomNumber already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: ROOM_ALREADY_EXISTS
+                  message: Room 501 already exists.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/rooms/{roomNumber}:
+    patch:
+      tags: [Rooms]
+      operationId: updateRoom
+      summary: Partially update room details (ADMIN only)
+      description: |
+        Updates any subset of mutable room attributes inside a transaction.
+        Reducing `placesInRoom` fails with `409 ROOM_CAPACITY_CONFLICT` if any active or upcoming reservation (`endDate > hotelToday`) has `numberOfPeople` exceeding the new capacity.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: roomNumber
+          in: path
+          required: true
+          description: Unique positive integer room number (1..99999)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 99999
+          example: 102
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchRoomRequest'
+            example:
+              roomCost: 1850
+              description: Оновлений стандартний номер із двоспальним ліжком та душовою кімнатою.
+      responses:
+        '200':
+          description: Room updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          description: Room not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: ROOM_NOT_FOUND
+                  message: Room not found.
+        '409':
+          description: Cannot shrink capacity below active/upcoming reservation guest count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: ROOM_CAPACITY_CONFLICT
+                  message: Cannot reduce room capacity below active or upcoming reservation guest count.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/rooms/available:
+    get:
+      tags: [Rooms]
+      operationId: listAvailableRooms
+      summary: Find rooms available for a stay date range and guest count
+      security: []
+      description: |
+        Uses half-open `[startDate, endDate)` overlap semantics (`existing.startDate < requested.endDate AND existing.endDate > requested.startDate`).
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          description: Check-in date (`YYYY-MM-DD`, >= today in `HOTEL_TIME_ZONE`)
+          schema:
+            type: string
+            format: date
+          example: '2026-12-20'
+        - name: endDate
+          in: query
+          required: true
+          description: Check-out date (`YYYY-MM-DD`, strictly after `startDate`)
+          schema:
+            type: string
+            format: date
+          example: '2026-12-23'
+        - name: guests
+          in: query
+          required: true
+          description: Minimum required room capacity (1..50)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+          example: 2
+      responses:
+        '200':
+          description: Matching available rooms
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomsListResponse'
+        '400':
+          description: Invalid date format, past date, invalid date range, or invalid guests parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidDateRange:
+                  summary: endDate <= startDate
+                  value:
+                    error:
+                      code: INVALID_DATE_RANGE
+                      message: endDate must be strictly after startDate (minimum 1 night stay).
+                      details:
+                        field: endDate
+                dateInPast:
+                  summary: startDate earlier than hotelToday
+                  value:
+                    error:
+                      code: DATE_IN_PAST
+                      message: startDate cannot be earlier than 2026-12-01.
+                      details:
+                        field: startDate
+                        hotelToday: '2026-12-01'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/reservations:
+    post:
+      tags: [Reservations]
+      operationId: createReservation
+      summary: Create a reservation inside an InnoDB transaction with SELECT ... FOR UPDATE
+      description: |
+        Creates a reservation for the authenticated user (`req.auth.username`; client-supplied user identifiers are ignored).
+        Locks the room row and overlapping reservation rows with `FOR UPDATE` to prevent double-booking races.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+            example:
+              roomNumber: 202
+              startDate: '2026-12-20'
+              endDate: '2026-12-23'
+              numberOfPeople: 2
+      responses:
+        '201':
+          description: Reservation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+              example:
+                reservation:
+                  id: 12
+                  roomNumberID: 202
+                  startDate: '2026-12-20'
+                  endDate: '2026-12-23'
+                  numberOfPeople: 2
+                  placesInRoom: 2
+                  roomType: Напівлюкс
+                  roomCost: 2400
+        '400':
+          description: Validation, date range, or room capacity error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                capacityExceeded:
+                  summary: Guest count exceeds room capacity
+                  value:
+                    error:
+                      code: CAPACITY_EXCEEDED
+                      message: Room 101 supports at most 1 guests.
+                      details:
+                        field: numberOfPeople
+                        maxPlaces: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '404':
+          description: Room not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: ROOM_NOT_FOUND
+                  message: Room not found.
+        '409':
+          description: Overlapping reservation conflict (including concurrent booking race loss)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: RESERVATION_CONFLICT
+                  message: Room is already reserved for the selected dates.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/me/reservations:
+    get:
+      tags: [Reservations]
+      operationId: listMyReservations
+      summary: List reservations owned by the authenticated user
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: User reservations ordered by startDate DESC, id DESC
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationsListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/reservations/{id}:
+    patch:
+      tags: [Reservations]
+      operationId: updateMyReservation
+      summary: Update dates or guest count of an owned reservation by ID
+      description: |
+        Strict owner-scoped update (`WHERE ID = ? AND usernameID = ?`). Non-owners—including administrators—receive `404 RESERVATION_NOT_FOUND`.
+        Excludes the target reservation ID (`ID <> ?`) when checking for date overlaps under `FOR UPDATE`.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Reservation ID (positive 32-bit signed integer)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+          example: 2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReservationRequest'
+            example:
+              startDate: '2026-12-21'
+              endDate: '2026-12-24'
+              numberOfPeople: 2
+      responses:
+        '200':
+          description: Reservation updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '404':
+          description: Reservation not found (or not owned by authenticated user) or room missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: RESERVATION_NOT_FOUND
+                  message: Reservation not found.
+        '409':
+          description: Overlapping reservation conflict on target dates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: RESERVATION_CONFLICT
+                  message: Room is already reserved for the selected dates.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/me/profile:
+    get:
+      tags: [Profile]
+      operationId: getMyProfile
+      summary: Get authenticated guest contact profile
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Guest contact profile (fields are null if not yet saved)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+              example:
+                profile:
+                  firstName: Олена
+                  surname: Коваленко
+                  phone: '+38(050) 000-01-01'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    put:
+      tags: [Profile]
+      operationId: upsertMyProfile
+      summary: Create or update authenticated guest contact profile
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+            example:
+              firstName: Олена
+              surname: Коваленко
+              phone: '+38(050) 000-01-01'
+      responses:
+        '200':
+          description: Guest profile saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      operationId: adminListUsers
+      summary: List all users with roles and optional profile details (ADMIN only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Users list without password hashes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUsersListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags: [Admin]
+      operationId: adminDeleteUsers
+      summary: Batch-delete users (ADMIN only; disabled when DEMO_MODE=true)
+      description: |
+        Deletes users along with their sessions, reservations, profiles, and roles in a transaction.
+        Blocked with `403 DEMO_MODE_RESTRICTED` when `DEMO_MODE=true`.
+        Enforces self-delete prevention and last-remaining-admin protection.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteUsersRequest'
+            example:
+              usernames:
+                - demo_guest2
+      responses:
+        '200':
+          description: Users deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteUsersResponse'
+              example:
+                deletedUsernames:
+                  - demo_guest2
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOrDemoForbidden'
+        '404':
+          description: One or more usernames do not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: USER_NOT_FOUND
+                  message: One or more specified users do not exist.
+                  details:
+                    missing:
+                      - unknown_user
+        '409':
+          description: Self-delete or last-admin protection triggered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                selfDelete:
+                  value:
+                    error:
+                      code: SELF_DELETE_FORBIDDEN
+                      message: You cannot delete your own account.
+                lastAdmin:
+                  value:
+                    error:
+                      code: LAST_ADMIN_REQUIRED
+                      message: Cannot delete the last remaining administrator.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/roles:
+    post:
+      tags: [Admin]
+      operationId: adminUpdateRoles
+      summary: Update roles for one or multiple users (ADMIN only; disabled when DEMO_MODE=true)
+      description: |
+        Accepts either `{ username, role }` or `{ updates: [{ username, role }] }`.
+        Blocked with `403 DEMO_MODE_RESTRICTED` when `DEMO_MODE=true`.
+        Enforces self-role-change prevention and last-remaining-admin protection.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/SingleRoleUpdateRequest'
+                - $ref: '#/components/schemas/BatchRoleUpdateRequest'
+            example:
+              updates:
+                - username: demo_guest
+                  role: ADMIN
+      responses:
+        '200':
+          description: Roles updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateRolesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOrDemoForbidden'
+        '404':
+          description: One or more target users not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Self-role change or last-admin protection triggered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/rooms:
+    delete:
+      tags: [Admin]
+      operationId: adminDeleteRooms
+      summary: Batch-delete rooms without active/upcoming reservations (ADMIN only; disabled when DEMO_MODE=true)
+      description: |
+        Blocked with `403 DEMO_MODE_RESTRICTED` when `DEMO_MODE=true`.
+        Rejects deletion with `409 ROOM_HAS_ACTIVE_RESERVATIONS` if any selected room has a reservation with `endDate > hotelToday`.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRoomsRequest'
+            example:
+              roomNumbers:
+                - 401
+      responses:
+        '200':
+          description: Rooms deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRoomsResponse'
+              example:
+                deletedRoomNumbers:
+                  - 401
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOrDemoForbidden'
+        '404':
+          description: One or more rooms not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Room has active or upcoming reservations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: ROOM_HAS_ACTIVE_RESERVATIONS
+                  message: Cannot delete rooms with active or upcoming reservations.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hotel_crm_sid
+      description: HttpOnly session cookie issued by POST /api/auth/login or POST /api/auth/register.
+
+  schemas:
+    Role:
+      type: string
+      enum: [BASE, ADMIN]
+
+    HealthLiveResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+
+    HealthReadyResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ready
+
+    HealthNotReadyResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: not_ready
+
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          additionalProperties: true
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          pattern: '^[a-zA-Z0-9_.-]{3,64}$'
+          minLength: 3
+          maxLength: 64
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          description: Minimum 8 characters and maximum 72 UTF-8 bytes (bcrypt limit)
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+
+    AuthUser:
+      type: object
+      required: [username, email, role]
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+
+    AuthUserResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+
+    Room:
+      type: object
+      required:
+        - roomNumber
+        - numberOfRooms
+        - roomArea
+        - description
+        - placesInRoom
+        - roomType
+        - roomCost
+      properties:
+        roomNumber:
+          type: integer
+          minimum: 1
+          maximum: 99999
+        numberOfRooms:
+          type: integer
+          minimum: 1
+          maximum: 20
+        roomArea:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        placesInRoom:
+          type: integer
+          minimum: 1
+          maximum: 50
+        roomType:
+          type: string
+          minLength: 1
+          maxLength: 64
+        roomCost:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+
+    CreateRoomRequest:
+      $ref: '#/components/schemas/Room'
+
+    PatchRoomRequest:
+      type: object
+      minProperties: 1
+      properties:
+        numberOfRooms:
+          type: integer
+          minimum: 1
+          maximum: 20
+        roomArea:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        placesInRoom:
+          type: integer
+          minimum: 1
+          maximum: 50
+        roomCost:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+        roomType:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    RoomsListResponse:
+      type: object
+      required: [rooms]
+      properties:
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Room'
+
+    RoomResponse:
+      type: object
+      required: [room]
+      properties:
+        room:
+          $ref: '#/components/schemas/Room'
+
+    CreateReservationRequest:
+      type: object
+      required: [roomNumber, startDate, endDate, numberOfPeople]
+      properties:
+        roomNumber:
+          type: integer
+          minimum: 1
+          maximum: 99999
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        numberOfPeople:
+          type: integer
+          minimum: 1
+          maximum: 50
+
+    UpdateReservationRequest:
+      type: object
+      required: [startDate, endDate, numberOfPeople]
+      properties:
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        numberOfPeople:
+          type: integer
+          minimum: 1
+          maximum: 50
+
+    Reservation:
+      type: object
+      required:
+        - id
+        - roomNumberID
+        - startDate
+        - endDate
+        - numberOfPeople
+        - placesInRoom
+        - roomType
+        - roomCost
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        roomNumberID:
+          type: integer
+          minimum: 1
+          maximum: 99999
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        numberOfPeople:
+          type: integer
+          minimum: 1
+          maximum: 50
+        placesInRoom:
+          type: integer
+          minimum: 1
+          maximum: 50
+        roomType:
+          type: string
+        roomCost:
+          type: integer
+          minimum: 1
+
+    ReservationResponse:
+      type: object
+      required: [reservation]
+      properties:
+        reservation:
+          $ref: '#/components/schemas/Reservation'
+
+    ReservationsListResponse:
+      type: object
+      required: [reservations]
+      properties:
+        reservations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reservation'
+
+    Profile:
+      type: object
+      required: [firstName, surname, phone]
+      properties:
+        firstName:
+          type: ['string', 'null']
+          maxLength: 100
+        surname:
+          type: ['string', 'null']
+          maxLength: 100
+        phone:
+          type: ['string', 'null']
+          maxLength: 32
+
+    ProfileResponse:
+      type: object
+      required: [profile]
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
+
+    UpdateProfileRequest:
+      type: object
+      required: [firstName, surname, phone]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phone:
+          type: string
+          pattern: '^[+\d()\-\s]{5,32}$'
+          minLength: 5
+          maxLength: 32
+
+    AdminUser:
+      type: object
+      required: [username, email, role, firstName, surname, phone, createdAt]
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        firstName:
+          type: ['string', 'null']
+        surname:
+          type: ['string', 'null']
+        phone:
+          type: ['string', 'null']
+        createdAt:
+          type: string
+          format: date-time
+
+    AdminUsersListResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+
+    RoleUpdateItem:
+      type: object
+      required: [username, role]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        role:
+          $ref: '#/components/schemas/Role'
+
+    SingleRoleUpdateRequest:
+      $ref: '#/components/schemas/RoleUpdateItem'
+
+    BatchRoleUpdateRequest:
+      type: object
+      required: [updates]
+      properties:
+        updates:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RoleUpdateItem'
+
+    UpdateRolesResponse:
+      type: object
+      required: [updated]
+      properties:
+        updated:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleUpdateItem'
+
+    DeleteUsersRequest:
+      type: object
+      required: [usernames]
+      properties:
+        usernames:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+
+    DeleteUsersResponse:
+      type: object
+      required: [deletedUsernames]
+      properties:
+        deletedUsernames:
+          type: array
+          items:
+            type: string
+
+    DeleteRoomsRequest:
+      type: object
+      required: [roomNumbers]
+      properties:
+        roomNumbers:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: integer
+            minimum: 1
+            maximum: 99999
+
+    DeleteRoomsResponse:
+      type: object
+      required: [deletedRoomNumbers]
+      properties:
+        deletedRoomNumbers:
+          type: array
+          items:
+            type: integer
+
+  responses:
+    BadRequest:
+      description: Validation error or malformed JSON body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Check field validation rules.
+    Unauthorized:
+      description: Missing, invalid, or expired session cookie
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Authentication is required.
+    OriginForbidden:
+      description: Blocked by CORS allowlist or CSRF Origin/Referer protection
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: CSRF_ORIGIN_DENIED
+              message: Cross-origin state-changing request is not allowed.
+    AdminForbidden:
+      description: Authenticated user lacks ADMIN role or request blocked by CORS/CSRF
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: FORBIDDEN
+              message: Administrator access is required.
+    AdminOrDemoForbidden:
+      description: Requires ADMIN role and DEMO_MODE=false (also subject to CORS/CSRF)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            demoMode:
+              summary: Blocked because DEMO_MODE=true
+              value:
+                error:
+                  code: DEMO_MODE_RESTRICTED
+                  message: This operation is disabled in demo mode.
+            notAdmin:
+              summary: Authenticated user is not ADMIN
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: Administrator access is required.
+    PayloadTooLarge:
+      description: Request body exceeds 100kb limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: PAYLOAD_TOO_LARGE
+              message: Request payload is too large.
+    RateLimitExceeded:
+      description: Rate limit exceeded for authentication endpoint
+      headers:
+        Retry-After:
+          description: Seconds until the current rate limit window resets
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: RATE_LIMIT_EXCEEDED
+              message: Too many requests. Please try again later.
+    InternalServerError:
+      description: Unexpected server error (internal details suppressed)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_SERVER_ERROR
+              message: An unexpected error occurred.

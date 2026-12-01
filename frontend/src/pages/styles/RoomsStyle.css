@@ -1,0 +1,25 @@
+.editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.editor-header .section-heading {
+  margin: 0;
+}
+
+.field-full {
+  grid-column: 1 / -1;
+}
+
+.description-cell {
+  min-inline-size: 16rem;
+  max-inline-size: 28rem;
+}
+
+.loading-text {
+  margin: 0;
+  color: var(--color-text-muted);
+}
