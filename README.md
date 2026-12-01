@@ -138,16 +138,32 @@ docker compose down -v
 
 ### Option B: Local Development (Without Docker)
 
-1. **Create a local MySQL 8.4 database and apply the schema:**
+1. **Create a local MySQL 8.4 database and apply the schema (from the repository root `hotel_crm/`):**
+
+   **Linux / macOS / Git Bash (`mysql` CLI in `PATH`):**
 
    ```bash
    mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS hotel_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
    mysql -u root -p hotel_crm < db/schema.sql
    ```
 
+   **Windows (PowerShell / MySQL Workbench):**
+   If mysql is not in your PATH (common on Windows), run the queries via MySQL Workbench instead:
+   1. Connect as root and run:
+      ```sql
+      CREATE DATABASE IF NOT EXISTS hotel_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+      ```
+   2. Open `db/schema.sql` (File → Open SQL Script), select the `hotel_crm` schema, and execute it.
+
+    Or, if using PowerShell with `mysql.exe` (note that `<` is reserved in PowerShell, so pipe via `Get-Content`):
+   ```powershell
+    & "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u root -p -e "CREATE DATABASE IF NOT EXISTS hotel_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+    Get-Content db/schema.sql -Raw | & "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u root -p hotel_crm
+    ```
+
    Create a least-privilege application user matching `DB_USER` and `DB_PASSWORD` in `.env` (for example using `db/init-app-user.sh` or granting `SELECT, INSERT, UPDATE, DELETE` on `hotel_crm.*`).
 
-2. **Install backend dependencies, seed demo data, and start the API server:**
+1. **Install backend dependencies, seed demo data, and start the API server:**
 
    ```bash
    cd backend
@@ -158,7 +174,7 @@ docker compose down -v
 
    The backend reads `.env` from the repository root and listens on `PORT` (default `3000`).
 
-3. **In a second terminal, install frontend dependencies and start Vue devServer:**
+2. **In a second terminal, install frontend dependencies and start Vue devServer:**
 
    ```bash
    cd frontend
