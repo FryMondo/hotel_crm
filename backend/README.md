@@ -50,7 +50,7 @@ sequenceDiagram
     DB-->>Auth: user record (bcrypt hash)
     Auth->>Auth: bcrypt.compare() (constant-time fallback if missing)
     Auth->>DB: BEGIN -> revoke prior cookie token -> INSERT SHA-256(token) -> COMMIT
-    Auth-->>Client: 200 OK + Set-Cookie: hotel_crm_sid=<rawToken>; HttpOnly; SameSite=Lax
+    Auth-->>Client: 200 OK + Set-Cookie: hotel_crm_sid (HttpOnly, SameSite=Lax)
 
     Client->>MW: GET /api/auth/me (Cookie: hotel_crm_sid=...)
     MW->>DB: SELECT session JOIN users JOIN roles WHERE tokenHash=SHA256(token) AND expiresAt > UTC_TIMESTAMP()
