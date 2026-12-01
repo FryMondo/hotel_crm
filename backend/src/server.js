@@ -1,6 +1,6 @@
 const { loadEnv } = require('./config/env');
 const { getPool, closePool } = require('./db/pool');
-const app = require('./app');
+const { createApp } = require('./app');
 
 let config;
 try {
@@ -10,7 +10,8 @@ try {
   process.exit(1);
 }
 
-getPool();
+const pool = getPool();
+const app = createApp({ config, pool });
 
 const server = app.listen(config.port, () => {
   console.log(`Server is running on port ${config.port}`);

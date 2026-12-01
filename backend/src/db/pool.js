@@ -10,6 +10,8 @@ function createDbPool(config) {
     user: config.db.user,
     password: config.db.password,
     database: config.db.name,
+    dateStrings: ['DATE'],
+    allowPublicKeyRetrieval: config.db.allowPublicKeyRetrieval ?? true,
     waitForConnections: true,
     connectionLimit: 10,
     maxIdle: 10,

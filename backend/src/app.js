@@ -1,68 +1,90 @@
 const express = require('express');
-const cors = require('cors');
-const { pingDb } = require('./db/pool');
+const { getPool, pingDb } = require('./db/pool');
+const {
+  createCorsMiddleware,
+  createCsrfOriginMiddleware,
+  securityHeaders,
+  notFoundHandler,
+  errorHandler,
+} = require('./middleware/security');
+const { createAttachSession } = require('./middleware/auth');
+const { createAuthRouter } = require('./routes/auth');
+const { createReservationsRouter } = require('./routes/reservations');
+const { createProfileRouter } = require('./routes/profile');
+const { createRoomsRouter } = require('./routes/rooms');
+const { createAdminRouter } = require('./routes/admin');
 
-const postLogin = require('./legacyHandlers/Post_login');
-const postRegistration = require('./legacyHandlers/Post_registration');
-const postAddRoomInfo = require('./legacyHandlers/Post_roomInfo');
-const postAddUserInfo = require('./legacyHandlers/Post_userInfo');
-const postReservation = require('./legacyHandlers/Post_reservation');
+function resolveRuntimeConfig() {
+  const rawTtl = Number(process.env.SESSION_TTL_HOURS);
+  const ttlHours = Number.isInteger(rawTtl) && rawTtl >= 1 ? rawTtl : 24;
 
-const getRoomInfo = require('./legacyHandlers/Get_roomInfo');
-const getAvailableRoom = require('./legacyHandlers/Get_avalableRoom');
-const getUserRole = require('./legacyHandlers/Get_userRole');
-const getReserved = require('./legacyHandlers/Get_reserved');
-const getAllUsers = require('./legacyHandlers/Get_allUsers');
-const getReservedInfo = require('./legacyHandlers/Get_reservedInfo');
-const getExisting = require('./legacyHandlers/Get_ifInfoExist');
-const getRoomNumber = require('./legacyHandlers/Get_roomNumber');
+  return {
+    nodeEnv: process.env.NODE_ENV || 'development',
+    session: {
+      cookieName: process.env.SESSION_COOKIE_NAME || 'hotel_crm_sid',
+      ttlHours,
+    },
+    publicOrigin: process.env.PUBLIC_ORIGIN || 'http://localhost:8080',
+    hotelTimeZone: process.env.HOTEL_TIME_ZONE || 'Europe/Kyiv',
+    demoMode: process.env.DEMO_MODE === 'true',
+  };
+}
 
-const updateRoles = require('./legacyHandlers/Update_roles');
-const updateReservation = require('./legacyHandlers/Update_reservedRooms');
-const updateUserInfo = require('./legacyHandlers/Update_userInfo');
-const updateRoomInfo = require('./legacyHandlers/Update_roomInfo');
+function createApp({
+  config = null,
+  pool = null,
+  getNow = () => new Date(),
+  rateLimitOptions = {},
+} = {}) {
+  const app = express();
 
-const deleteUser = require('./legacyHandlers/Delete_user');
-const deleteRoom = require('./legacyHandlers/Delete_rooms');
+  const getConfig = () => config || resolveRuntimeConfig();
+  const getDb = () => pool || getPool();
 
-const app = express();
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
-app.use(cors());
-app.use(express.json({ limit: '100kb' }));
-app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+  app.get('/health/live', (_req, res) => {
+    res.status(200).json({ status: 'ok' });
+  });
 
-app.get('/health/live', (_req, res) => {
-  res.status(200).json({ status: 'ok' });
-});
+  app.get('/health/ready', async (_req, res) => {
+    try {
+      if (pool) {
+        await pool.query('SELECT 1');
+      } else {
+        await pingDb();
+      }
+      res.status(200).json({ status: 'ready' });
+    } catch (error) {
+      console.error('Database readiness check failed:', error.message);
+      res.status(503).json({ status: 'not_ready' });
+    }
+  });
 
-app.get('/health/ready', async (_req, res) => {
-  try {
-    await pingDb();
-    res.status(200).json({ status: 'ready' });
-  } catch (error) {
-    console.error('Database readiness check failed:', error.message);
-    res.status(503).json({ status: 'not_ready' });
-  }
-});
+  app.use(createCorsMiddleware(getConfig));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-app.post('/register', postRegistration);
-app.post('/login', postLogin);
-app.post('/reservation', postAddRoomInfo);
-app.get('/getRooms', getRoomInfo);
-app.post('/addInfo', postAddUserInfo);
-app.post('/reserveRoom', postReservation);
-app.get('/getAvailableRooms', getAvailableRoom);
-app.get('/getUserRole', getUserRole);
-app.get('/getReserved', getReserved);
-app.get('/getAllUsers', getAllUsers);
-app.post('/updateRoles', updateRoles);
-app.get('/getReservedInfo', getReservedInfo);
-app.post('/updateReservation', updateReservation);
-app.get('/checkUserInfo', getExisting);
-app.post('/updateUserInfo', updateUserInfo);
-app.get('/checkRoomNumber', getRoomNumber);
-app.post('/updateRoomInfo', updateRoomInfo);
-app.post('/deleteUsers', deleteUser);
-app.post('/deleteRooms', deleteRoom);
+  app.use('/api', createCsrfOriginMiddleware(getConfig));
+  app.use('/api', createAttachSession({ getDb, getConfig }));
 
-module.exports = app;
+  app.use(
+    '/api/auth',
+    createAuthRouter({ getDb, getConfig, rateLimitOptions })
+  );
+  app.use('/api', createReservationsRouter({ getDb, getConfig, getNow }));
+  app.use('/api', createProfileRouter({ getDb }));
+  app.use('/api', createRoomsRouter({ getDb, getConfig, getNow }));
+  app.use('/api/admin', createAdminRouter({ getDb, getConfig, getNow }));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+const defaultApp = createApp();
+defaultApp.createApp = createApp;
+
+module.exports = defaultApp;
