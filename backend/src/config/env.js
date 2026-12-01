@@ -4,14 +4,21 @@ const dotenv = require('dotenv');
 
 const REQUIRED_ENV_VARS = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
 
-function parsePositiveInt(value, fallback, name, max = Number.MAX_SAFE_INTEGER) {
+function parsePositiveInt(
+  value,
+  fallback,
+  name,
+  max = Number.MAX_SAFE_INTEGER
+) {
   if (value === undefined || value === null || String(value).trim() === '') {
     return fallback;
   }
 
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) {
-    throw new Error(`Invalid environment variable ${name}: expected integer between 1 and ${max}`);
+    throw new Error(
+      `Invalid environment variable ${name}: expected integer between 1 and ${max}`
+    );
   }
 
   return parsed;
@@ -41,7 +48,11 @@ function validateEnv(rawEnv = process.env) {
     },
     session: {
       cookieName: rawEnv.SESSION_COOKIE_NAME || 'hotel_crm_sid',
-      ttlHours: parsePositiveInt(rawEnv.SESSION_TTL_HOURS, 24, 'SESSION_TTL_HOURS'),
+      ttlHours: parsePositiveInt(
+        rawEnv.SESSION_TTL_HOURS,
+        24,
+        'SESSION_TTL_HOURS'
+      ),
     },
     publicOrigin: rawEnv.PUBLIC_ORIGIN || 'http://localhost:8080',
     hotelTimeZone: rawEnv.HOTEL_TIME_ZONE || 'Europe/Kyiv',
