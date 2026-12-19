@@ -55,7 +55,7 @@ sequenceDiagram
     Client->>MW: GET /api/auth/me (Cookie: hotel_crm_sid=...)
     MW->>DB: SELECT session JOIN users JOIN roles WHERE tokenHash=SHA256(token) AND expiresAt > UTC_TIMESTAMP()
     DB-->>MW: active user + live DB role
-    MW->>DB: UPDATE sessions SET lastActivityAt = UTC_TIMESTAMP()
+    MW->>DB: UPDATE sessions SET lastActivityAt = UTC_TIMESTAMP() (throttled: once per 5 min)
     MW-->>Auth: req.auth = { username, email, role }
     Auth-->>Client: 200 OK { user }
 
@@ -108,6 +108,7 @@ sequenceDiagram
 | Endpoint                                                    | Guest (Unauthenticated) | `BASE` (Authenticated)           | `ADMIN` (`DEMO_MODE=false`)             | `ADMIN` (`DEMO_MODE=true`)              |
 | ----------------------------------------------------------- | ----------------------- | -------------------------------- | --------------------------------------- | --------------------------------------- |
 | `GET /health/live`, `GET /health/ready` (+ `/api/health/*`) | Allowed                 | Allowed                          | Allowed                                 | Allowed                                 |
+| `GET /api/meta`                                             | Allowed (`no-store`)    | Allowed (`no-store`)             | Allowed (`no-store`)                    | Allowed (`no-store`)                    |
 | `POST /api/auth/register`, `POST /api/auth/login`           | Allowed (rate limited)  | Allowed (rotates session)        | Allowed (rotates session)               | Allowed (rotates session)               |
 | `POST /api/auth/logout`                                     | Allowed (`204`)         | Allowed (`204`)                  | Allowed (`204`)                         | Allowed (`204`)                         |
 | `GET /api/auth/me`                                          | `401`                   | Allowed                          | Allowed                                 | Allowed                                 |
@@ -115,7 +116,7 @@ sequenceDiagram
 | `GET /api/me/profile`, `PUT /api/me/profile`                | `401`                   | Owner only (`req.auth.username`) | Owner only (`req.auth.username`)        | Owner only (`req.auth.username`)        |
 | `GET /api/me/reservations`, `POST /api/reservations`        | `401`                   | Owner only (`req.auth.username`) | Owner only (`req.auth.username`)        | Owner only (`req.auth.username`)        |
 | `PATCH /api/reservations/:id`                               | `401`                   | Owner only (`404` otherwise)     | Owner only (`404` even for others' IDs) | Owner only (`404` even for others' IDs) |
-| `POST /api/rooms`, `PATCH /api/rooms/:roomNumber`           | `401`                   | `403 FORBIDDEN`                  | Allowed                                 | Allowed                                 |
+| `POST /api/rooms`, `PATCH /api/rooms/:roomNumber`           | `401`                   | `403 FORBIDDEN`                  | Allowed                                 | `403 DEMO_MODE_RESTRICTED`              |
 | `GET /api/admin/users`                                      | `401`                   | `403 FORBIDDEN`                  | Allowed (excludes `password`)           | Allowed (excludes `password`)           |
 | `POST /api/admin/roles`                                     | `401`                   | `403 FORBIDDEN`                  | Allowed (self & last-admin guarded)     | `403 DEMO_MODE_RESTRICTED`              |
 | `DELETE /api/admin/users`                                   | `401`                   | `403 FORBIDDEN`                  | Allowed (self & last-admin guarded)     | `403 DEMO_MODE_RESTRICTED`              |

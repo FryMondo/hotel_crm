@@ -17,7 +17,7 @@ frontend/
 │   ├── composables/
 │   │   └── useSession.js          # Reactive session store (status, user, initSession deduplication, login/register/logout)
 │   ├── router/
-│   │   └── router.js              # 9 routes + beforeEach auth/role navigation guards + document.title sync
+│   │   └── router.js              # 9 lazy-loaded routes + catch-all redirect + auth/role guards + document.title sync
 │   ├── components/
 │   │   └── AppHeader.vue          # Sticky responsive navigation bar with mobile menu drawer & role badge
 │   └── pages/
@@ -26,14 +26,14 @@ frontend/
 │       ├── ReservationPage.vue    # Live date-range availability search & booking form
 │       ├── ReservedRooms.vue      # Guest reservation list + ID-scoped booking modification form
 │       ├── AdditionalInfo.vue     # Authenticated guest contact profile form
-│       ├── LoginPage.vue          # Email/password sign-in + quick-fill demo guest helper
+│       ├── LoginPage.vue          # Email/password sign-in + conditional 1-click demo login when DEMO_MODE=true
 │       ├── RegistrationPage.vue   # Guest self-registration (BASE role)
 │       ├── AllUsers.vue           # ADMIN user directory, batch role toggle & batch user deletion
 │       ├── FAQ.vue                # Accessible accordion covering booking rules & DEMO_MODE
 │       ├── styles/                # Page-scoped stylesheets
 │       └── validation/
 │           └── allValidation.js   # Europe/Kyiv date helpers & client-side form validators
-├── nginx.conf                     # SPA fallback, /api/ proxy, immutable JS/CSS cache, /health endpoint
+├── nginx.conf                     # SPA fallback, /api/ proxy (X-Forwarded-Proto preserved), security headers, cache rules, /health
 ├── vue.config.js                  # Local devServer proxy (/api -> http://localhost:3000)
 └── Dockerfile                     # Multi-stage Node 22 build -> nginx-unprivileged:1.27-alpine
 ```

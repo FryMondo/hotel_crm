@@ -8,8 +8,8 @@ info:
     Authentication uses server-side sessions stored as SHA-256 hashes in MySQL and delivered via `HttpOnly`, `SameSite=Lax` cookies.
     All stay dates use half-open `[startDate, endDate)` semantics in `YYYY-MM-DD` format validated against `HOTEL_TIME_ZONE` (`Europe/Kyiv` by default).
   license:
-    name: ISC
-    identifier: ISC
+    name: MIT
+    identifier: MIT
 servers:
   - url: http://localhost:8080
     description: Docker Compose Nginx reverse proxy (recommended)
@@ -19,6 +19,8 @@ servers:
 tags:
   - name: Health
     description: Liveness and MySQL readiness probes
+  - name: Meta
+    description: Public runtime metadata flags
   - name: Auth
     description: Cookie-based registration, login, session inspection, and logout
   - name: Rooms
@@ -110,6 +112,32 @@ paths:
                 $ref: '#/components/schemas/HealthNotReadyResponse'
               example:
                 status: not_ready
+
+  /api/meta:
+    get:
+      tags: [Meta]
+      operationId: getMeta
+      summary: Read public runtime metadata (DEMO_MODE flag)
+      security: []
+      responses:
+        '200':
+          description: Public runtime metadata flags
+          headers:
+            Cache-Control:
+              description: Always set to no-store so mode changes are reflected immediately
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetaResponse'
+              example:
+                demoMode: true
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /api/auth/register:
     post:
@@ -294,7 +322,10 @@ paths:
     post:
       tags: [Rooms]
       operationId: createRoom
-      summary: Create a new room (ADMIN only)
+      summary: Create a new room (ADMIN only, blocked in DEMO_MODE)
+      description: |
+        Creates a new room and its `roominformation` record inside a transaction.
+        Returns `403 DEMO_MODE_RESTRICTED` when `DEMO_MODE=true`.
       security:
         - cookieAuth: []
       requestBody:
@@ -323,7 +354,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/AdminForbidden'
+          $ref: '#/components/responses/AdminOrDemoForbidden'
         '409':
           description: Room with this roomNumber already exists
           content:
@@ -343,9 +374,10 @@ paths:
     patch:
       tags: [Rooms]
       operationId: updateRoom
-      summary: Partially update room details (ADMIN only)
+      summary: Partially update room details (ADMIN only, blocked in DEMO_MODE)
       description: |
         Updates any subset of mutable room attributes inside a transaction.
+        Returns `403 DEMO_MODE_RESTRICTED` when `DEMO_MODE=true`.
         Reducing `placesInRoom` fails with `409 ROOM_CAPACITY_CONFLICT` if any active or upcoming reservation (`endDate > hotelToday`) has `numberOfPeople` exceeding the new capacity.
       security:
         - cookieAuth: []
@@ -380,7 +412,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/AdminForbidden'
+          $ref: '#/components/responses/AdminOrDemoForbidden'
         '404':
           description: Room not found
           content:
@@ -938,6 +970,14 @@ components:
         status:
           type: string
           const: not_ready
+
+    MetaResponse:
+      type: object
+      required: [demoMode]
+      properties:
+        demoMode:
+          type: boolean
+          description: Whether the server is running with DEMO_MODE=true
 
     ErrorBody:
       type: object

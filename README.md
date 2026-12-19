@@ -1,5 +1,7 @@
 # Hotel CRM — Room Catalog & Booking Management System
 
+[![CI](https://github.com/FryMondo/hotel_crm/actions/workflows/ci.yml/badge.svg)](https://github.com/FryMondo/hotel_crm/actions/workflows/ci.yml)
+
 Full-stack hotel booking and room management CRM built with **Vue 3**, **Express 4**, and **MySQL 8.4**, containerized with **Docker Compose**. Designed for reliable concurrent room reservations, strict role-based and owner-scoped access control, and clean deployment for live demonstrations.
 
 ## Tech Stack
@@ -44,7 +46,7 @@ flowchart LR
 - **Server-Side `HttpOnly` Sessions in MySQL**: Authentication issues 256-bit random tokens stored as SHA-256 hashes in the `sessions` table (`HttpOnly`, `SameSite=Lax`, `Secure` in production/HTTPS), with session rotation on login/registration and live role lookups from MySQL on every request.
 - **RBAC (`BASE` / `ADMIN`) & Owner-Scoped Mutations**: Admin routes are protected by `requireAuth` + `requireAdmin`; guest profile and reservation mutations derive identity exclusively from `req.auth.username` (`PATCH /api/reservations/:id` enforces strict ownership even against admins).
 - **Concurrency-Safe Booking with Half-Open `[startDate, endDate)` Intervals**: Stay dates are validated against `HOTEL_TIME_ZONE` (`Europe/Kyiv`), and both `POST /api/reservations` and `PATCH /api/reservations/:id` run inside InnoDB transactions locking room and overlapping reservation rows with `SELECT ... FOR UPDATE` to prevent double bookings.
-- **`DEMO_MODE` & Production Seed Safeguards**: When `DEMO_MODE=true`, destructive admin operations (`POST /api/admin/roles`, `DELETE /api/admin/users`, `DELETE /api/admin/rooms`) return `403 DEMO_MODE_RESTRICTED`. The demo seeder refuses to run when `NODE_ENV=production` unless `ALLOW_DEMO_SEED=true` is explicitly set.
+- **`DEMO_MODE` & Production Seed Safeguards**: When `DEMO_MODE=true`, all admin mutation endpoints (`POST /api/rooms`, `PATCH /api/rooms/:roomNumber`, `POST /api/admin/roles`, `DELETE /api/admin/users`, `DELETE /api/admin/rooms`) return `403 DEMO_MODE_RESTRICTED`. A lightweight public `GET /api/meta` endpoint exposes `{ demoMode }` so the UI shows demo notices and 1-click demo login buttons only when `DEMO_MODE=true`. The demo seeder refuses to run when `NODE_ENV=production` unless `ALLOW_DEMO_SEED=true` is explicitly set.
 - **Least-Privilege Database Access & Reproducible Compose Stack**: Docker MySQL initialization creates `hotel_crm_app` with only `SELECT, INSERT, UPDATE, DELETE` privileges on `hotel_crm.*`, isolates `db` on an internal Docker network (`db_net`), and runs healthchecked startup ordering (`db` → `seed` → `backend` → `frontend`).
 - **Real MySQL 8.4 Integration & Concurrency Tests**: Jest + Supertest suites run against a real MySQL 8.4 instance (`*_test` DB guard), verifying 2-way and 5-way parallel booking races, `PATCH` vs `POST` races, capacity shrink races, CSRF/CORS guards, and rate limiting.
 
@@ -52,7 +54,7 @@ flowchart LR
 
 ## Project Evolution
 
-Originally built as a university coursework project in 2023 (baseline commit `b7d1840`), this repository was modernized on the `chore/portfolio-preparation` branch into a production-structured full-stack application: replacing unauthenticated `localStorage` identity with MySQL-backed `HttpOnly` sessions, fixing SQL/concurrency race conditions and half-open stay date math, hardening Docker/Nginx/CORS/CSRF boundaries, and adding a real MySQL 8.4 integration test suite, OpenAPI 3.1 contract, and CI pipeline.
+Originally built as a university coursework project in 2023 (baseline commit `b7d1840`), this repository was modernized on the `chore/portfolio-preparation` branch into a production-structured full-stack application: replacing unauthenticated `localStorage`-based identity with MySQL-backed `HttpOnly` sessions, fixing SQL/concurrency race conditions and half-open stay date math, hardening Docker/Nginx/CORS/CSRF boundaries, and adding a real MySQL 8.4 integration test suite, OpenAPI 3.1 contract, and CI pipeline.
 
 ---
 
@@ -89,7 +91,8 @@ Key environment variables in [`.env.example`](.env.example):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DEMO_MODE` | `true` | Blocks destructive admin mutations (`403 DEMO_MODE_RESTRICTED`) when `true` |
+| `DEMO_MODE` | `true` | Blocks admin mutations (`403 DEMO_MODE_RESTRICTED`) and enables 1-click demo login when `true` |
+| `FRONTEND_BIND` | `127.0.0.1` | Host interface bound by the `frontend` container port mapping |
 | `FRONTEND_PORT` | `8080` | Host port mapped to Nginx (`http://localhost:8080`) |
 | `DB_HOST` | `127.0.0.1` | MySQL host for local dev (Docker Compose overrides to `db`) |
 | `DB_PORT` | `3306` | MySQL port for local dev (`compose.dev.yaml` also exposes `DB_DEV_PORT=3307`) |
@@ -98,6 +101,7 @@ Key environment variables in [`.env.example`](.env.example):
 | `DB_PASSWORD` | `change_me` | Password for `DB_USER` (change before exposing publicly) |
 | `MYSQL_ROOT_PASSWORD` | `change_me_root` | MySQL root password used during Docker DB initialization |
 | `PUBLIC_ORIGIN` | `http://localhost:8080` | Allowed CORS/CSRF origin(s), comma-separated |
+| `TRUST_PROXY` | `1` | Trusted reverse-proxy hop count for Express (`1` behind Nginx; `2` behind Caddy + Nginx) |
 | `HOTEL_TIME_ZONE` | `Europe/Kyiv` | Time zone for hotel calendar date validation |
 | `SESSION_COOKIE_NAME` | `hotel_crm_sid` | Name of the `HttpOnly` session cookie |
 | `SESSION_TTL_HOURS` | `24` | Session lifetime in hours |
@@ -163,7 +167,7 @@ docker compose down -v
 
    Create a least-privilege application user matching `DB_USER` and `DB_PASSWORD` in `.env` (for example using `db/init-app-user.sh` or granting `SELECT, INSERT, UPDATE, DELETE` on `hotel_crm.*`).
 
-1. **Install backend dependencies, seed demo data, and start the API server:**
+2. **Install backend dependencies, seed demo data, and start the API server:**
 
    ```bash
    cd backend
@@ -174,7 +178,7 @@ docker compose down -v
 
    The backend reads `.env` from the repository root and listens on `PORT` (default `3000`).
 
-2. **In a second terminal, install frontend dependencies and start Vue devServer:**
+3. **In a second terminal, install frontend dependencies and start Vue devServer:**
 
    ```bash
    cd frontend
@@ -198,9 +202,12 @@ The synthetic demo dataset ([`backend/src/db/seed-demo.js`](backend/src/db/seed-
 
 When `DEMO_MODE=true`:
 
+- The public `GET /api/meta` endpoint returns `{ "demoMode": true }` (with `Cache-Control: no-store`).
+- The `/login` page displays a **1-click quick demo login** section with buttons for `demo_guest` and `demo_admin` (this section is completely hidden when `DEMO_MODE=false`).
 - Guests can register, sign in, browse rooms, search availability, create and edit their own reservations, and update their own profile.
-- Administrators can view `/allUsers`, add rooms (`POST /api/rooms`), and edit room details (`PATCH /api/rooms/:roomNumber`).
-- Destructive batch admin operations—changing user roles (`POST /api/admin/roles`), deleting users (`DELETE /api/admin/users`), and deleting rooms (`DELETE /api/admin/rooms`)—are blocked server-side with `403 DEMO_MODE_RESTRICTED`, and corresponding controls are disabled with warning banners in the UI.
+- Administrators can view `/rooms` and `/allUsers`, while all admin write operations—creating or editing rooms (`POST /api/rooms`, `PATCH /api/rooms/:roomNumber`), changing user roles (`POST /api/admin/roles`), deleting users (`DELETE /api/admin/users`), and deleting rooms (`DELETE /api/admin/rooms`)—are blocked server-side with `403 DEMO_MODE_RESTRICTED`, and corresponding controls are disabled immediately with informational banners in the UI.
+
+> **Live Demo:** _Deployment link will be added here after hosting setup (Oracle Cloud ARM64 + Caddy HTTPS)._
 
 ---
 
@@ -242,5 +249,4 @@ docker compose config --quiet
 - **Rate limiting storage**: Auth rate limiting in `backend/src/middleware/security.js` is in-memory per Node process (suitable for single-instance deployment; multi-replica scaling would require Redis or a shared store).
 - **No online payment / email verification**: Booking confirmation does not integrate a payment gateway or SMTP email delivery.
 - **No guest reservation cancellation endpoint**: Guests can view and modify existing bookings (`PATCH /api/reservations/:id`), while deletion of bookings is not exposed to guests.
-- **Image asset sizes**: Existing hotel/room photos under `frontend/public/pictures/` trigger webpack asset size warnings (`~290 KiB`) during `npm run build` and can be re-encoded to WebP/AVIF in a future pass.
 - **Automated frontend E2E tests**: Backend integration & concurrency tests are comprehensive, while frontend currently uses ESLint/Prettier/build checks rather than a Playwright E2E suite.
