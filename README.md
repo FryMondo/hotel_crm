@@ -6,7 +6,7 @@ Full-stack hotel booking and room management CRM built with **Vue 3**, **Express
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | Vue 3 (`3.2`), Vue Router 4, Vue CLI 5, `vue-imask`, custom CSS design system (`Manrope`), Nginx (`nginx-unprivileged:1.27-alpine`) |
+| **Frontend** | Vue 3 (`3.2`), Vue Router 4, Vue CLI 5, custom CSS design system (`Manrope`), Nginx (`nginx-unprivileged:1.27-alpine`) |
 | **Backend** | Node.js 22, Express 4 (`4.21`), `mysql2/promise`, `bcrypt`, `cors`, `dotenv` |
 | **Database** | MySQL 8.4 (InnoDB, `utf8mb4_unicode_ci`, `CHECK` & `UNIQUE` constraints, least-privilege runtime user) |
 | **Testing & Quality** | Jest 29, Supertest 7, ESLint 9, Prettier 3, OpenAPI 3.1.0 (`docs/openapi.yaml`) |
@@ -52,7 +52,7 @@ flowchart LR
 
 ## Project Evolution
 
-Originally built as a university coursework project in 2023 (baseline commit `b7d1840`), this repository was modernized on the `chore/portfolio-preparation` branch into a production-structured full-stack application: replacing plain-text auth and `localStorage` identity with MySQL-backed `HttpOnly` sessions, fixing SQL/concurrency race conditions and half-open stay date math, hardening Docker/Nginx/CORS/CSRF boundaries, and adding a real MySQL 8.4 integration test suite, OpenAPI 3.1 contract, and CI pipeline.
+Originally built as a university coursework project in 2023 (baseline commit `b7d1840`), this repository was modernized on the `chore/portfolio-preparation` branch into a production-structured full-stack application: replacing unauthenticated `localStorage` identity with MySQL-backed `HttpOnly` sessions, fixing SQL/concurrency race conditions and half-open stay date math, hardening Docker/Nginx/CORS/CSRF boundaries, and adding a real MySQL 8.4 integration test suite, OpenAPI 3.1 contract, and CI pipeline.
 
 ---
 
