@@ -45,7 +45,7 @@
       <div
         v-if="isDemoModeRestricted"
         class="banner banner-warning"
-        role="alert"
+        role="status"
       >
         <p>
           Увімкнено демонстраційний режим (DEMO_MODE): зміна ролей і видалення
@@ -137,7 +137,7 @@
 </template>
 
 <script>
-import { api, ApiError, getErrorMessage } from '@/api/client';
+import { api, ApiError, getErrorMessage, getMeta } from '@/api/client';
 import { useSession } from '@/composables/useSession';
 
 export default {
@@ -164,8 +164,15 @@ export default {
   },
   mounted() {
     this.fetchAllUsers();
+    this.loadMeta();
   },
   methods: {
+    async loadMeta() {
+      const meta = await getMeta();
+      if (meta.demoMode) {
+        this.isDemoModeRestricted = true;
+      }
+    },
     async fetchAllUsers() {
       this.isLoading = true;
       this.errorMessage = '';

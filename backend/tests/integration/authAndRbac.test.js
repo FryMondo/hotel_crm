@@ -689,12 +689,44 @@ describe('Authentication, Sessions, Security & RBAC Integration', () => {
       });
     });
 
-    it('blocks role changes, user deletion, and room deletion with 403 DEMO_MODE_RESTRICTED and leaves DB untouched', async () => {
+    it('blocks role changes, user deletion, and room create/edit/delete with 403 DEMO_MODE_RESTRICTED, exposes /api/meta, and leaves DB untouched', async () => {
+      const demoMeta = await request(demoApp).get('/api/meta');
+      expect(demoMeta.status).toBe(200);
+      expect(demoMeta.body).toEqual({ demoMode: true });
+      expect(demoMeta.headers['cache-control']).toBe('no-store');
+
+      const regularMeta = await request(app).get('/api/meta');
+      expect(regularMeta.status).toBe(200);
+      expect(regularMeta.body).toEqual({ demoMode: false });
+      expect(regularMeta.headers['cache-control']).toBe('no-store');
+
       const { cookie: adminCookie } = await loginAs(
         demoApp,
         'admin@example.test',
         'Password123!'
       );
+
+      const createRoomRes = await request(demoApp)
+        .post('/api/rooms')
+        .set('Cookie', adminCookie)
+        .send({
+          roomNumber: 399,
+          numberOfRooms: 1,
+          roomArea: 28,
+          placesInRoom: 2,
+          roomType: 'Стандарт',
+          roomCost: 1900,
+          description: 'Blocked demo room',
+        });
+      expect(createRoomRes.status).toBe(403);
+      expect(createRoomRes.body.error.code).toBe('DEMO_MODE_RESTRICTED');
+
+      const patchRoomRes = await request(demoApp)
+        .patch('/api/rooms/301')
+        .set('Cookie', adminCookie)
+        .send({ roomCost: 9999 });
+      expect(patchRoomRes.status).toBe(403);
+      expect(patchRoomRes.body.error.code).toBe('DEMO_MODE_RESTRICTED');
 
       const roleRes = await request(demoApp)
         .post('/api/admin/roles')
@@ -733,6 +765,15 @@ describe('Authentication, Sessions, Security & RBAC Integration', () => {
         'SELECT COUNT(*) AS cnt FROM rooms'
       );
       expect(roomsRows[0].cnt).toBe(2);
+
+      const [room301Info] = await pool.execute(
+        `SELECT ri.roomCost
+         FROM rooms r
+         INNER JOIN roominformation ri ON r.roomInformationID = ri.ID
+         WHERE r.roomNumber = ?`,
+        [301]
+      );
+      expect(room301Info).toEqual([{ roomCost: 1500 }]);
     });
 
     it('enforces self-protection, last-admin protection, active-reservation room block, and clean FK deletion in DEMO_MODE=false', async () => {

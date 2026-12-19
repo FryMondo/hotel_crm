@@ -4,6 +4,7 @@ const {
   createCorsMiddleware,
   createCsrfOriginMiddleware,
   securityHeaders,
+  noStoreCache,
   notFoundHandler,
   errorHandler,
 } = require('./middleware/security');
@@ -68,6 +69,11 @@ function createApp({
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
   app.use('/api', createCsrfOriginMiddleware(getConfig));
+
+  app.get('/api/meta', noStoreCache, (_req, res) => {
+    res.status(200).json({ demoMode: Boolean(getConfig().demoMode) });
+  });
+
   app.use('/api', createAttachSession({ getDb, getConfig }));
 
   app.use(

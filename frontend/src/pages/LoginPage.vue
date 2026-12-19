@@ -82,21 +82,34 @@
           </button>
         </form>
 
-        <div class="demo-box">
-          <p class="demo-title">Демо-доступ для ознайомлення</p>
+        <section
+          v-if="demoMode"
+          class="demo-box"
+          aria-labelledby="demo-login-heading"
+        >
+          <h2 id="demo-login-heading" class="demo-title">Швидкий демо-вхід</h2>
           <p class="demo-details">
-            Гість: <code>guest@hotel-demo.example.test</code> /
-            <code>DemoGuest123!</code>
+            Оберіть готовий демо-акаунт для швидкого ознайомлення із системою:
           </p>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :disabled="isSubmitting"
-            @click="fillDemoGuest"
-          >
-            Підставити дані демо-гостя
-          </button>
-        </div>
+          <div class="demo-actions">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="isSubmitting"
+              @click="loginAsDemo('guest')"
+            >
+              Увійти як Гість (demo_guest)
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="isSubmitting"
+              @click="loginAsDemo('admin')"
+            >
+              Увійти як Адмін (demo_admin)
+            </button>
+          </div>
+        </section>
 
         <p class="auth-footer">
           Ще немає акаунта?
@@ -108,12 +121,23 @@
 </template>
 
 <script>
-import { getErrorMessage } from '@/api/client';
+import { getErrorMessage, getMeta } from '@/api/client';
 import { useSession } from '@/composables/useSession';
 import {
   validateEmail,
   validatePassword,
 } from '@/pages/validation/allValidation';
+
+const DEMO_ACCOUNTS = {
+  guest: {
+    email: 'guest@hotel-demo.example.test',
+    password: 'DemoGuest123!',
+  },
+  admin: {
+    email: 'admin@hotel-demo.example.test',
+    password: 'DemoAdmin123!',
+  },
+};
 
 export default {
   name: 'LoginPage',
@@ -131,18 +155,31 @@ export default {
       formError: '',
       showPassword: false,
       isSubmitting: false,
+      demoMode: false,
     };
+  },
+  async mounted() {
+    const meta = await getMeta();
+    this.demoMode = Boolean(meta.demoMode);
   },
   methods: {
     clearError(field) {
       delete this.errors[field];
       this.formError = '';
     },
-    fillDemoGuest() {
-      this.form.email = 'guest@hotel-demo.example.test';
-      this.form.password = 'DemoGuest123!';
+    async loginAsDemo(roleKey) {
+      if (!this.demoMode || this.isSubmitting) {
+        return;
+      }
+      const account = DEMO_ACCOUNTS[roleKey];
+      if (!account) {
+        return;
+      }
+      this.form.email = account.email;
+      this.form.password = account.password;
       this.errors = {};
       this.formError = '';
+      await this.loginUser();
     },
     getSafeRedirectTarget() {
       const target = this.$route.query.redirect;

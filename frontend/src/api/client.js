@@ -146,6 +146,39 @@ export const api = {
   },
 };
 
+let cachedMeta = null;
+let metaPromise = null;
+
+export async function getMeta({ force = false } = {}) {
+  if (!force && cachedMeta) {
+    return cachedMeta;
+  }
+
+  if (!force && metaPromise) {
+    return metaPromise;
+  }
+
+  const requestPromise = (async () => {
+    try {
+      const data = await api.get('/meta');
+      const resolved = {
+        demoMode: Boolean(data?.demoMode),
+      };
+      cachedMeta = resolved;
+      return resolved;
+    } catch {
+      return { demoMode: false };
+    } finally {
+      if (metaPromise === requestPromise) {
+        metaPromise = null;
+      }
+    }
+  })();
+
+  metaPromise = requestPromise;
+  return requestPromise;
+}
+
 export function getErrorMessage(
   error,
   fallback = 'Сталася помилка. Спробуйте ще раз.'

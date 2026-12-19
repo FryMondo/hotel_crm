@@ -32,9 +32,9 @@
       </div>
 
       <div
-        v-if="isDemoModeRestricted"
+        v-if="isAdmin && isDemoModeRestricted"
         class="banner banner-warning"
-        role="alert"
+        role="status"
       >
         <p>
           Увімкнено демонстраційний режим (DEMO_MODE): створення, редагування та
@@ -314,6 +314,7 @@
                   type="checkbox"
                   class="checkbox-control"
                   :value="room.roomNumber"
+                  :disabled="isDemoModeRestricted"
                   :aria-label="`Обрати номер ${room.roomNumber}`"
                 />
               </td>
@@ -330,6 +331,7 @@
                 <button
                   type="button"
                   class="btn btn-secondary btn-sm"
+                  :disabled="isDemoModeRestricted"
                   :aria-label="`Редагувати номер ${room.roomNumber}`"
                   @click="startEdit(room)"
                 >
@@ -345,7 +347,7 @@
 </template>
 
 <script>
-import { api, ApiError, getErrorMessage } from '@/api/client';
+import { api, ApiError, getErrorMessage, getMeta } from '@/api/client';
 import { useSession } from '@/composables/useSession';
 import {
   validateRoomArea,
@@ -400,8 +402,15 @@ export default {
   },
   mounted() {
     this.fetchRooms();
+    this.loadMeta();
   },
   methods: {
+    async loadMeta() {
+      const meta = await getMeta();
+      if (meta.demoMode) {
+        this.isDemoModeRestricted = true;
+      }
+    },
     formatCost(cost) {
       return Number(cost).toLocaleString('uk-UA');
     },

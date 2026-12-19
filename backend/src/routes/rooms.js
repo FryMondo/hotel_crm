@@ -1,7 +1,7 @@
 const express = require('express');
 const { AppError } = require('../utils/errors');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
-const { noStoreCache } = require('../middleware/security');
+const { createDemoModeGuard, noStoreCache } = require('../middleware/security');
 const {
   getHotelToday,
   parsePositiveInteger,
@@ -127,6 +127,7 @@ function validatePatchRoomInput(body) {
 
 function createRoomsRouter({ getDb, getConfig, getNow }) {
   const router = express.Router();
+  const requireNotDemoMode = createDemoModeGuard(getConfig);
 
   router.get('/rooms', async (_req, res, next) => {
     try {
@@ -155,6 +156,7 @@ function createRoomsRouter({ getDb, getConfig, getNow }) {
     requireAuth,
     requireAdmin,
     noStoreCache,
+    requireNotDemoMode,
     async (req, res, next) => {
       try {
         const input = validateCreateRoomInput(req.body);
@@ -209,6 +211,7 @@ function createRoomsRouter({ getDb, getConfig, getNow }) {
     requireAuth,
     requireAdmin,
     noStoreCache,
+    requireNotDemoMode,
     async (req, res, next) => {
       try {
         const roomNumber = parsePositiveInteger(req.params.roomNumber, {

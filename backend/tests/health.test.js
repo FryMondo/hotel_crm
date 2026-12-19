@@ -33,4 +33,19 @@ describe('Health endpoints', () => {
     expect(proxiedRes.body).toEqual({ status: 'ready' });
     expect(mockPool.query).toHaveBeenCalledTimes(2);
   });
+
+  it('GET /api/meta returns demoMode flag with Cache-Control: no-store', async () => {
+    const demoApp = app.createApp({ config: { demoMode: true } });
+    const prodApp = app.createApp({ config: { demoMode: false } });
+
+    const demoRes = await request(demoApp).get('/api/meta');
+    expect(demoRes.status).toBe(200);
+    expect(demoRes.body).toEqual({ demoMode: true });
+    expect(demoRes.headers['cache-control']).toBe('no-store');
+
+    const prodRes = await request(prodApp).get('/api/meta');
+    expect(prodRes.status).toBe(200);
+    expect(prodRes.body).toEqual({ demoMode: false });
+    expect(prodRes.headers['cache-control']).toBe('no-store');
+  });
 });
