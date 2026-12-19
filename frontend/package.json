@@ -1,6 +1,7 @@
 {
   "name": "hotel-crm-frontend",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
@@ -13,7 +14,6 @@
   "dependencies": {
     "core-js": "^3.8.3",
     "vue": "^3.2.13",
-    "vue-imask": "^7.2.0",
     "vue-router": "^4.0.3"
   },
   "devDependencies": {
