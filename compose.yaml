@@ -75,6 +75,7 @@ services:
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-hotel_crm_sid}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       HOTEL_TIME_ZONE: ${HOTEL_TIME_ZONE:-Europe/Kyiv}
       DEMO_MODE: ${DEMO_MODE:-true}
     healthcheck:
@@ -103,7 +104,7 @@ services:
     networks:
       - app_net
     ports:
-      - "${FRONTEND_PORT:-8080}:8080"
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 5s

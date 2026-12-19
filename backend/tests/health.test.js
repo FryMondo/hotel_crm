@@ -2,8 +2,14 @@ const request = require('supertest');
 const app = require('../src/app');
 
 describe('Health endpoints', () => {
-  it('configures trust proxy for single reverse proxy hop', () => {
+  it('configures trust proxy for single reverse proxy hop by default and respects custom values', () => {
     expect(app.get('trust proxy')).toBe(1);
+    expect(
+      app.createApp({ config: { trustProxy: 2 } }).get('trust proxy')
+    ).toBe(2);
+    expect(
+      app.createApp({ config: { trustProxy: 0 } }).get('trust proxy')
+    ).toBe(0);
   });
 
   it('GET /health/live returns 200 ok', async () => {

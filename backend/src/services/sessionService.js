@@ -63,7 +63,10 @@ async function findActiveSession(db, rawToken) {
   const session = rows[0];
 
   await db.execute(
-    'UPDATE sessions SET lastActivityAt = UTC_TIMESTAMP() WHERE tokenHash = ?',
+    `UPDATE sessions
+     SET lastActivityAt = UTC_TIMESTAMP()
+     WHERE tokenHash = ?
+       AND (lastActivityAt IS NULL OR lastActivityAt < UTC_TIMESTAMP() - INTERVAL 5 MINUTE)`,
     [tokenHash]
   );
 

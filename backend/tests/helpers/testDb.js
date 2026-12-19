@@ -43,6 +43,7 @@ function getTestConfig(overrides = {}) {
     publicOrigin: process.env.PUBLIC_ORIGIN || 'http://localhost:8080',
     hotelTimeZone: process.env.HOTEL_TIME_ZONE || 'Europe/Kyiv',
     demoMode: false,
+    trustProxy: 1,
   };
 
   return {

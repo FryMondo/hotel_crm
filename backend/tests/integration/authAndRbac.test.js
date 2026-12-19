@@ -282,6 +282,55 @@ describe('Authentication, Sessions, Security & RBAC Integration', () => {
       const cleaned = await cleanupExpiredSessions(pool);
       expect(cleaned).toBe(1);
     });
+
+    it('throttles session lastActivityAt updates to a 5-minute window without breaking auth', async () => {
+      await seedUser(pool, {
+        username: 'throttle_user',
+        email: 'throttle@example.test',
+        password: 'Password123!',
+        role: 'BASE',
+      });
+
+      const { cookie } = await loginAs(
+        app,
+        'throttle@example.test',
+        'Password123!'
+      );
+
+      // Within 5-minute window: auth succeeds and lastActivityAt is not rewritten
+      await pool.execute(
+        'UPDATE sessions SET lastActivityAt = UTC_TIMESTAMP() - INTERVAL 2 MINUTE WHERE username = ?',
+        ['throttle_user']
+      );
+      const recentMe = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', cookie);
+      expect(recentMe.status).toBe(200);
+      expect(recentMe.body.user.username).toBe('throttle_user');
+
+      const [afterRecentRows] = await pool.execute(
+        'SELECT TIMESTAMPDIFF(SECOND, lastActivityAt, UTC_TIMESTAMP()) AS ageSec FROM sessions WHERE username = ?',
+        ['throttle_user']
+      );
+      expect(afterRecentRows[0].ageSec).toBeGreaterThanOrEqual(90);
+
+      // Older than 5 minutes: auth succeeds and lastActivityAt is refreshed
+      await pool.execute(
+        'UPDATE sessions SET lastActivityAt = UTC_TIMESTAMP() - INTERVAL 10 MINUTE WHERE username = ?',
+        ['throttle_user']
+      );
+      const staleMe = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', cookie);
+      expect(staleMe.status).toBe(200);
+      expect(staleMe.body.user.username).toBe('throttle_user');
+
+      const [afterStaleRows] = await pool.execute(
+        'SELECT TIMESTAMPDIFF(SECOND, lastActivityAt, UTC_TIMESTAMP()) AS ageSec FROM sessions WHERE username = ?',
+        ['throttle_user']
+      );
+      expect(afterStaleRows[0].ageSec).toBeLessThan(30);
+    });
   });
 
   describe('Security Middleware (CORS, CSRF Origin, Rate Limit, Error Format)', () => {

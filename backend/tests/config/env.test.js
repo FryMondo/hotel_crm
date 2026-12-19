@@ -44,12 +44,28 @@ describe('validateEnv', () => {
       publicOrigin: 'http://localhost:8080',
       hotelTimeZone: 'Europe/Kyiv',
       demoMode: false,
+      trustProxy: 1,
     });
   });
 
   it('throws when PORT is not a valid port number', () => {
     expect(() => validateEnv({ ...validEnv, PORT: 'not-a-port' })).toThrow(
       /PORT/
+    );
+  });
+
+  it('parses TRUST_PROXY as a non-negative integer and rejects invalid values', () => {
+    expect(validateEnv({ ...validEnv, TRUST_PROXY: '0' }).trustProxy).toBe(0);
+    expect(validateEnv({ ...validEnv, TRUST_PROXY: '2' }).trustProxy).toBe(2);
+
+    expect(() => validateEnv({ ...validEnv, TRUST_PROXY: '-1' })).toThrow(
+      /TRUST_PROXY/
+    );
+    expect(() => validateEnv({ ...validEnv, TRUST_PROXY: '1.5' })).toThrow(
+      /TRUST_PROXY/
+    );
+    expect(() => validateEnv({ ...validEnv, TRUST_PROXY: 'abc' })).toThrow(
+      /TRUST_PROXY/
     );
   });
 });

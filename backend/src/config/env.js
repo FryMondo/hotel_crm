@@ -24,6 +24,26 @@ function parsePositiveInt(
   return parsed;
 }
 
+function parseNonNegativeInt(
+  value,
+  fallback,
+  name,
+  max = Number.MAX_SAFE_INTEGER
+) {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return fallback;
+  }
+
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > max) {
+    throw new Error(
+      `Invalid environment variable ${name}: expected integer between 0 and ${max}`
+    );
+  }
+
+  return parsed;
+}
+
 function validateEnv(rawEnv = process.env) {
   const missing = REQUIRED_ENV_VARS.filter((key) => {
     const val = rawEnv[key];
@@ -57,6 +77,7 @@ function validateEnv(rawEnv = process.env) {
     publicOrigin: rawEnv.PUBLIC_ORIGIN || 'http://localhost:8080',
     hotelTimeZone: rawEnv.HOTEL_TIME_ZONE || 'Europe/Kyiv',
     demoMode: rawEnv.DEMO_MODE === 'true',
+    trustProxy: parseNonNegativeInt(rawEnv.TRUST_PROXY, 1, 'TRUST_PROXY'),
   };
 }
 

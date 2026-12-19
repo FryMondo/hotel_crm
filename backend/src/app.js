@@ -18,6 +18,15 @@ const { createAdminRouter } = require('./routes/admin');
 function resolveRuntimeConfig() {
   const rawTtl = Number(process.env.SESSION_TTL_HOURS);
   const ttlHours = Number.isInteger(rawTtl) && rawTtl >= 1 ? rawTtl : 24;
+  const rawTrustProxy = process.env.TRUST_PROXY;
+  const parsedTrustProxy =
+    rawTrustProxy !== undefined && String(rawTrustProxy).trim() !== ''
+      ? Number(rawTrustProxy)
+      : 1;
+  const trustProxy =
+    Number.isInteger(parsedTrustProxy) && parsedTrustProxy >= 0
+      ? parsedTrustProxy
+      : 1;
 
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
@@ -28,6 +37,7 @@ function resolveRuntimeConfig() {
     publicOrigin: process.env.PUBLIC_ORIGIN || 'http://localhost:8080',
     hotelTimeZone: process.env.HOTEL_TIME_ZONE || 'Europe/Kyiv',
     demoMode: process.env.DEMO_MODE === 'true',
+    trustProxy,
   };
 }
 
@@ -43,7 +53,12 @@ function createApp({
   const getDb = () => pool || getPool();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  const initialConfig = getConfig();
+  const trustProxy =
+    Number.isInteger(initialConfig.trustProxy) && initialConfig.trustProxy >= 0
+      ? initialConfig.trustProxy
+      : 1;
+  app.set('trust proxy', trustProxy);
   app.use(securityHeaders);
 
   app.get(['/health/live', '/api/health/live'], (_req, res) => {

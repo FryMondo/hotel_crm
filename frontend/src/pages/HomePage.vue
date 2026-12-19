@@ -222,7 +222,7 @@ export default {
   data() {
     return {
       imagesHotel: [
-        '/pictures/hotel_info/main_hotel1.jpeg',
+        '/pictures/hotel_info/main_hotel1.webp',
         '/pictures/hotel_info/main_hotel2.jpeg',
         '/pictures/hotel_info/main_hotel3.jpeg',
       ],

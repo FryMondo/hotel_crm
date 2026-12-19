@@ -1,13 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import HomePage from '@/pages/HomePage.vue';
-import LoginPage from '@/pages/LoginPage.vue';
-import RegistrationPage from '@/pages/RegistrationPage.vue';
-import FAQ from '@/pages/FAQ.vue';
-import ReservationPage from '@/pages/ReservationPage.vue';
-import RoomsPage from '@/pages/RoomsPage.vue';
-import AdditionalInfo from '@/pages/AdditionalInfo.vue';
-import ReservedRooms from '@/pages/ReservedRooms.vue';
-import AllUsers from '@/pages/AllUsers.vue';
 import { initSession, sessionState } from '@/composables/useSession';
 
 const DEFAULT_TITLE = 'Готель «Україна» | Hotel CRM';
@@ -16,37 +7,37 @@ const routes = [
   {
     path: '/',
     name: 'home',
-    component: HomePage,
+    component: () => import('@/pages/HomePage.vue'),
     meta: { title: 'Головна | Готель «Україна»' },
   },
   {
     path: '/login',
     name: 'login',
-    component: LoginPage,
+    component: () => import('@/pages/LoginPage.vue'),
     meta: { title: 'Вхід | Готель «Україна»' },
   },
   {
     path: '/registration',
     name: 'registration',
-    component: RegistrationPage,
+    component: () => import('@/pages/RegistrationPage.vue'),
     meta: { title: 'Реєстрація | Готель «Україна»' },
   },
   {
     path: '/FAQ',
     name: 'faq',
-    component: FAQ,
+    component: () => import('@/pages/FAQ.vue'),
     meta: { title: 'Часті запитання | Готель «Україна»' },
   },
   {
     path: '/rooms',
     name: 'rooms',
-    component: RoomsPage,
+    component: () => import('@/pages/RoomsPage.vue'),
     meta: { title: 'Номери | Готель «Україна»' },
   },
   {
     path: '/reservation',
     name: 'reservation',
-    component: ReservationPage,
+    component: () => import('@/pages/ReservationPage.vue'),
     meta: {
       requiresAuth: true,
       title: 'Бронювання номера | Готель «Україна»',
@@ -55,7 +46,7 @@ const routes = [
   {
     path: '/reserved',
     name: 'reserved',
-    component: ReservedRooms,
+    component: () => import('@/pages/ReservedRooms.vue'),
     meta: {
       requiresAuth: true,
       title: 'Мої бронювання | Готель «Україна»',
@@ -64,7 +55,7 @@ const routes = [
   {
     path: '/additional',
     name: 'additional',
-    component: AdditionalInfo,
+    component: () => import('@/pages/AdditionalInfo.vue'),
     meta: {
       requiresAuth: true,
       title: 'Профіль гостя | Готель «Україна»',
@@ -73,12 +64,16 @@ const routes = [
   {
     path: '/allUsers',
     name: 'allUsers',
-    component: AllUsers,
+    component: () => import('@/pages/AllUsers.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: true,
       title: 'Керування користувачами | Готель «Україна»',
     },
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/',
   },
 ];
 
